@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -11,11 +12,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { JobNoSelect } from "@/components/dashboard/job-no-select";
 import { cn } from "@/lib/utils";
+import { formatTHB } from "@/lib/format";
 import { VOUCHER_COST_BUCKETS, costBucketOptionLabel } from "@/lib/job-cost-buckets";
 import { createPettyCashTransaction, updatePettyCashTransaction } from "./actions";
 import type { PettyCashTransaction, PettyCashTransactionType, WhtFormType, WhtIncomeType } from "@/lib/types";
 
 const initialState: { error: string | null; docNo?: string } = { error: null };
+
+// One row of the cost split: a JOB and its share of the entry's amount.
+interface AllocationDraft {
+  key: number;
+  jobNo: string;
+  amount: string;
+}
+let nextAllocationKey = 1;
+function emptyAllocation(): AllocationDraft {
+  return { key: nextAllocationKey++, jobNo: "", amount: "" };
+}
 
 const WHT_FORM_OPTIONS: { value: WhtFormType; label: string }[] = [
   { value: "ภ.ง.ด.1", label: "ภ.ง.ด.1" },
@@ -136,7 +149,13 @@ export function PettyCashForm({
   });
   const [whtFormType, setWhtFormType] = useState<string>(initialData?.whtFormType ?? "");
   const [incomeType, setIncomeType] = useState<string>(initialData?.incomeType ?? "5");
-  const [jobNo, setJobNo] = useState(initialData?.jobNo ?? "");
+  const [allocations, setAllocations] = useState<AllocationDraft[]>(() => {
+    if (initialData?.jobAllocations && initialData.jobAllocations.length > 0) {
+      return initialData.jobAllocations.map((a) => ({ key: nextAllocationKey++, jobNo: a.jobNo, amount: String(a.amount) }));
+    }
+    if (initialData?.jobNo) return [{ key: nextAllocationKey++, jobNo: initialData.jobNo, amount: "" }];
+    return [emptyAllocation()];
+  });
   // Not every bill has VAT (many small/non-VAT-registered vendors don't
   // charge it) — checked by default since that's the common case, but a
   // biller with no VAT needs to be able to clear it back to 0 instead of
@@ -170,6 +189,24 @@ export function PettyCashForm({
     preVatAmount = amountNum > 0 ? round2(amountNum / ((hasVat ? 1.07 : 1) - whtFraction)) : 0;
     whtAmount = round2(preVatAmount * whtFraction);
     vatAmount = hasVat && amountNum > 0 ? round2(amountNum - preVatAmount + whtAmount) : 0;
+  }
+
+  // One JOB with no amount means "the whole entry" (the common case); with
+  // several, every share is entered and together they must equal the amount.
+  const filledAllocations = allocations.filter((a) => a.jobNo);
+  const allocatedTotal =
+    filledAllocations.length === 1 && !Number(filledAllocations[0].amount)
+      ? amountNum
+      : filledAllocations.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+  const allocationDiff = round2(amountNum - allocatedTotal);
+  function updateAllocation(key: number, patch: Partial<AllocationDraft>) {
+    setAllocations((prev) => prev.map((a) => (a.key === key ? { ...a, ...patch } : a)));
+  }
+  function removeAllocation(key: number) {
+    setAllocations((prev) => {
+      const next = prev.filter((a) => a.key !== key);
+      return next.length > 0 ? next : [emptyAllocation()];
+    });
   }
 
   // Carries the amount currently on screen across a type switch — a
@@ -342,11 +379,59 @@ export function PettyCashForm({
                 </div>
               )}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="job_no">งาน/Job</Label>
-              <input type="hidden" name="job_no" value={jobNo} />
-              <JobNoSelect id="job_no" value={jobNo} onChange={setJobNo} jobNos={jobNoSuggestions} />
+          </div>
+
+          {/* One expense can cover several JOBs: each row is that JOB's share of the
+              amount, and each JOB's cost report counts only its own share. The
+              entry's total, balance and WHT are unaffected. */}
+          <div className="space-y-3 rounded-lg border p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold">ต้นทุนตามเลขที่ Job</p>
+                <p className="text-xs text-muted-foreground">
+                  ใส่ Job เดียวโดยไม่กรอกยอด = ทั้งรายการเป็นต้นทุนของ Job นั้น หรือแบ่งหลาย Job ได้โดยยอดรวมต้องเท่ากับจำนวนเงินด้านบน
+                </p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setAllocations((prev) => [...prev, emptyAllocation()])}>
+                <Plus className="h-3.5 w-3.5" />
+                เพิ่ม Job
+              </Button>
             </div>
+            <div className="space-y-2">
+              {allocations.map((a, index) => (
+                <div key={a.key} className="grid grid-cols-[2fr_1fr_auto] items-center gap-2">
+                  <input type="hidden" name="alloc_job_no" value={a.jobNo} />
+                  <JobNoSelect
+                    id={`alloc_job_${a.key}`}
+                    value={a.jobNo}
+                    onChange={(v) => updateAllocation(a.key, { jobNo: v })}
+                    jobNos={jobNoSuggestions}
+                  />
+                  <NumberInput
+                    name="alloc_amount"
+                    min={0}
+                    step={0.01}
+                    placeholder={allocations.length === 1 ? "ทั้งรายการ" : "ยอดของ Job นี้"}
+                    value={a.amount}
+                    onChange={(v) => updateAllocation(a.key, { amount: v })}
+                    aria-label={`ยอดของ Job แถวที่ ${index + 1}`}
+                  />
+                  <Button type="button" variant="outline" size="icon-sm" onClick={() => removeAllocation(a.key)}>
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+            {filledAllocations.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                แบ่งแล้ว {formatTHB(allocatedTotal)} จาก {formatTHB(amountNum)}
+                {allocationDiff !== 0 && (
+                  <span className="text-destructive">
+                    {allocationDiff > 0 ? ` — ยังเหลือ ${formatTHB(allocationDiff)}` : ` — เกินมา ${formatTHB(-allocationDiff)}`}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

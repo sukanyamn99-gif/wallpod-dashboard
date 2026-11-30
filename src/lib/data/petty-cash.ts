@@ -3,7 +3,7 @@ import type { PettyCashTransaction, PettyCashTransactionType, WhtFormType, WhtIn
 import { isCostBucket } from "@/lib/job-cost-buckets";
 
 const COLUMNS =
-  "id, doc_no, transaction_date, transaction_type, amount, description, balance_after, recorded_by, created_at, category, biller_name, job_no, vat_amount, wht_amount, pre_vat_amount, cost_bucket, is_cancelled, wht_cert_no, wht_rate, wht_form_type, payee_tax_id, payee_address, income_type, profiles(full_name)";
+  "id, doc_no, transaction_date, transaction_type, amount, description, balance_after, recorded_by, created_at, category, biller_name, job_no, vat_amount, wht_amount, pre_vat_amount, cost_bucket, is_cancelled, wht_cert_no, wht_rate, wht_form_type, payee_tax_id, payee_address, income_type, profiles(full_name), petty_cash_job_allocations(job_no, amount, sort_order)";
 
 type Row = {
   id: string;
@@ -30,6 +30,7 @@ type Row = {
   payee_address: string | null;
   income_type: string;
   profiles: { full_name: string } | null;
+  petty_cash_job_allocations: { job_no: string; amount: number | string; sort_order: number }[] | null;
 };
 
 function mapRow(row: Row): PettyCashTransaction {
@@ -47,6 +48,9 @@ function mapRow(row: Row): PettyCashTransaction {
     category: row.category,
     billerName: row.biller_name,
     jobNo: row.job_no,
+    jobAllocations: [...(row.petty_cash_job_allocations ?? [])]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((a) => ({ jobNo: a.job_no, amount: Number(a.amount) })),
     costBucket: isCostBucket(row.cost_bucket) ? row.cost_bucket : null,
     isCancelled: !!row.is_cancelled,
     vatAmount: Number(row.vat_amount),

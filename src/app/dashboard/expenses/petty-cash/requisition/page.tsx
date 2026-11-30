@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getPettyCashTransactions } from "@/lib/data/petty-cash";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage } from "@/lib/permissions";
+import { pettyCashJobNos } from "@/lib/petty-cash-jobs";
 import { PrintPettyCashRequisitionView } from "./print-requisition-view";
 
 export async function generateMetadata({
@@ -41,7 +42,7 @@ export default async function PettyCashRequisitionPage({
         docNo: t.docNo,
         date: t.transactionDate,
         description: t.description,
-        jobNo: t.jobNo,
+        jobNo: pettyCashJobNos(t).join(", ") || null,
         biller: t.billerName,
         amount: t.amount,
       }))}

@@ -1113,6 +1113,28 @@ create policy petty_cash_update on petty_cash_transactions for update
 create policy petty_cash_delete on petty_cash_transactions for delete
   using (my_role() in ('owner', 'manager', 'account'));
 
+-- One petty cash expense split across several JOBs (see migration_117): each row
+-- is that JOB's share of the entry's amount. Job cost reports sum this table;
+-- petty_cash_transactions.job_no stays as the first/primary job for display.
+create table petty_cash_job_allocations (
+  id uuid primary key default gen_random_uuid(),
+  transaction_id uuid not null references petty_cash_transactions(id) on delete cascade,
+  job_no text not null,
+  amount numeric(14,2) not null check (amount > 0),
+  sort_order int not null default 0
+);
+
+create index petty_cash_job_allocations_transaction_idx on petty_cash_job_allocations (transaction_id);
+create index petty_cash_job_allocations_job_idx on petty_cash_job_allocations (job_no);
+
+alter table petty_cash_job_allocations enable row level security;
+
+create policy petty_cash_job_allocations_select on petty_cash_job_allocations for select
+  using (my_role() <> 'sales');
+create policy petty_cash_job_allocations_write on petty_cash_job_allocations for all
+  using (my_role() in ('owner', 'manager', 'account'))
+  with check (my_role() in ('owner', 'manager', 'account'));
+
 -- Only writer of balance_after — computes it atomically from the last
 -- transaction so two near-simultaneous entries can never both read the
 -- same stale balance (the same concurrency reasoning as record_stock_movement).

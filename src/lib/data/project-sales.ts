@@ -137,12 +137,13 @@ async function getJobLinkedCosts(
     // voucher amount against a single job_no.
     // A VAT-inclusive voucher counts its pre-VAT amount (jobCostAmount).
     supabase.from("payment_voucher_job_allocations").select("job_no, amount, payment_vouchers(doc_no, category, vat_included, cost_bucket)"),
+    // One expense can be split across several JOBs — each JOB's cost is its own
+    // allocated share (petty_cash_job_allocations), same as vouchers above.
     supabase
-      .from("petty_cash_transactions")
-      .select("job_no, doc_no, amount, category, cost_bucket")
-      .eq("transaction_type", "expense")
-      .eq("is_cancelled", false)
-      .not("job_no", "is", null),
+      .from("petty_cash_job_allocations")
+      .select("job_no, amount, petty_cash_transactions!inner(doc_no, category, cost_bucket, transaction_type, is_cancelled)")
+      .eq("petty_cash_transactions.transaction_type", "expense")
+      .eq("petty_cash_transactions.is_cancelled", false),
   ]);
   if (requisitionItems.error) throw requisitionItems.error;
   if (vouchers.error) throw vouchers.error;
@@ -192,12 +193,14 @@ async function getJobLinkedCosts(
     });
   }
   for (const row of pettyCash.data ?? []) {
+    // @ts-expect-error -- Supabase types the joined relation loosely here
+    const t = row.petty_cash_transactions as { doc_no: string; category: string | null; cost_bucket: string | null } | null;
     add(row.job_no, {
       source: "pettyCash",
-      docNo: row.doc_no,
-      detail: row.category,
+      docNo: t?.doc_no ?? null,
+      detail: t?.category ?? null,
       amount: Number(row.amount),
-      bucket: isCostBucket(row.cost_bucket) ? row.cost_bucket : bucketForCategory(row.category),
+      bucket: isCostBucket(t?.cost_bucket) ? t.cost_bucket : bucketForCategory(t?.category),
     });
   }
 
@@ -413,11 +416,11 @@ export async function getJobLinkedCostSummary(jobNo: string): Promise<JobLinkedC
       .select("amount, payment_vouchers(doc_no, vat_included)")
       .eq("job_no", trimmed),
     supabase
-      .from("petty_cash_transactions")
-      .select("doc_no, amount")
+      .from("petty_cash_job_allocations")
+      .select("amount, petty_cash_transactions!inner(doc_no, transaction_type, is_cancelled)")
       .eq("job_no", trimmed)
-      .eq("transaction_type", "expense")
-      .eq("is_cancelled", false),
+      .eq("petty_cash_transactions.transaction_type", "expense")
+      .eq("petty_cash_transactions.is_cancelled", false),
   ]);
   if (requisitionsRes.error) throw requisitionsRes.error;
   if (vouchersRes.error) throw vouchersRes.error;
@@ -443,9 +446,10 @@ export async function getJobLinkedCostSummary(jobNo: string): Promise<JobLinkedC
     // @ts-expect-error -- Supabase types the joined relation loosely here
     amount: jobCostAmount(Number(v.amount), !!(v.payment_vouchers as { vat_included: boolean } | null)?.vat_included),
   }));
-  const pettyCash: JobLinkedCostDocument[] = (pettyCashRes.data ?? []).map((t) => ({
-    docNo: t.doc_no,
-    amount: Number(t.amount),
+  const pettyCash: JobLinkedCostDocument[] = (pettyCashRes.data ?? []).map((a) => ({
+    // @ts-expect-error -- Supabase types the joined relation loosely here
+    docNo: (a.petty_cash_transactions as { doc_no: string } | null)?.doc_no ?? "",
+    amount: Number(a.amount),
   }));
 
   const total =

@@ -81,6 +81,61 @@ async function saveCostBucket(
   return null;
 }
 
+// Cost attribution of an expense: one or more (JOB, amount) rows. A single row
+// with no amount means "the whole entry" (the common case); with several rows
+// every amount is required and together they must equal the entry's amount, so
+// job cost totals stay exact. Same rules as a payment voucher's split.
+function parseJobAllocations(
+  formData: FormData,
+  amount: number,
+): { error: string } | { allocations: { jobNo: string; amount: number }[] } {
+  const jobNos = formData.getAll("alloc_job_no").map((v) => String(v).trim());
+  const amounts = formData.getAll("alloc_amount").map((v) => num(v));
+  const raw = jobNos.map((jobNo, i) => ({ jobNo, amount: amounts[i] ?? 0 })).filter((row) => row.jobNo || row.amount > 0);
+  if (raw.some((row) => !row.jobNo)) return { error: "กรุณาเลือกเลขที่ Job ให้ครบทุกแถวที่แบ่งต้นทุน" };
+  if (raw.length === 1 && raw[0].amount <= 0) raw[0].amount = amount;
+  if (raw.some((row) => row.amount <= 0)) return { error: "กรุณากรอกยอดที่แบ่งให้แต่ละ Job" };
+
+  // The same JOB listed twice is just one allocation.
+  const merged = new Map<string, number>();
+  for (const row of raw) merged.set(row.jobNo, Math.round(((merged.get(row.jobNo) ?? 0) + row.amount) * 100) / 100);
+  const allocations = [...merged].map(([jobNo, allocAmount]) => ({ jobNo, amount: allocAmount }));
+  const total = allocations.reduce((sum, a) => sum + a.amount, 0);
+  if (allocations.length > 0 && Math.abs(total - amount) > 0.005) {
+    return {
+      error: `ยอดที่แบ่งให้แต่ละ Job รวม ${total.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท ต้องเท่ากับจำนวนเงิน ${amount.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`,
+    };
+  }
+  return { allocations };
+}
+
+// Written outside the RPC (like the columns above) so its signature stays as it
+// was. Replaces the entry's allocation rows; an entry that is not an expense, or
+// has no JOB, ends up with none.
+async function replaceJobAllocations(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  match: { column: "id" | "doc_no"; value: string },
+  allocations: { jobNo: string; amount: number }[],
+): Promise<string | null> {
+  const { data: found, error: findErr } = await supabase
+    .from("petty_cash_transactions")
+    .select("id")
+    .eq(match.column, match.value)
+    .maybeSingle();
+  if (findErr) return findErr.message;
+  if (!found) return "ไม่พบรายการ";
+
+  const { error: deleteErr } = await supabase.from("petty_cash_job_allocations").delete().eq("transaction_id", found.id);
+  if (deleteErr) return deleteErr.message;
+  if (allocations.length > 0) {
+    const { error: insertErr } = await supabase.from("petty_cash_job_allocations").insert(
+      allocations.map((a, i) => ({ transaction_id: found.id, job_no: a.jobNo, amount: a.amount, sort_order: i })),
+    );
+    if (insertErr) return insertErr.message;
+  }
+  return null;
+}
+
 export async function createPettyCashTransaction(formData: FormData) {
   if (!isSupabaseConfigured()) {
     return { error: "ยังไม่ได้ตั้งค่า Supabase — ไม่สามารถบันทึกได้ในโหมดทดลอง" };
@@ -103,6 +158,10 @@ export async function createPettyCashTransaction(formData: FormData) {
     return { error: "ประเภทเงินได้ไม่ถูกต้อง" };
   }
 
+  const parsedAllocations = transactionType === "expense" ? parseJobAllocations(formData, amount) : { allocations: [] };
+  if ("error" in parsedAllocations) return { error: parsedAllocations.error };
+  const allocations = parsedAllocations.allocations;
+
   const supabase = await createClient();
   const docNo = await generateDocNo(supabase);
   const whtAmount = num(formData.get("wht_amount"));
@@ -116,7 +175,8 @@ export async function createPettyCashTransaction(formData: FormData) {
     p_description: description,
     p_category: str(formData.get("category")),
     p_biller_name: str(formData.get("biller_name")),
-    p_job_no: str(formData.get("job_no")),
+    // The first JOB stays on the entry itself for display and search.
+    p_job_no: allocations[0]?.jobNo ?? null,
     p_vat_amount: num(formData.get("vat_amount")),
     p_wht_amount: whtAmount,
     p_transaction_date: str(formData.get("transaction_date")) ?? new Date().toISOString().slice(0, 10),
@@ -128,6 +188,11 @@ export async function createPettyCashTransaction(formData: FormData) {
     p_income_type: incomeType,
   });
   if (error) return { error: error.message };
+
+  if (allocations.length > 0) {
+    const allocError = await replaceJobAllocations(supabase, { column: "doc_no", value: docNo }, allocations);
+    if (allocError) return { error: `บันทึกรายการสำเร็จ แต่บันทึกการแบ่ง Job ไม่สำเร็จ: ${allocError}` };
+  }
 
   if (str(formData.get("pre_vat_amount")) !== null) {
     const preVatError = await savePreVatAmount(supabase, { column: "doc_no", value: docNo }, formData);
@@ -165,6 +230,10 @@ export async function updatePettyCashTransaction(id: string, formData: FormData)
   if (!WHT_INCOME_TYPES.includes(incomeType as WhtIncomeType)) {
     return { error: "ประเภทเงินได้ไม่ถูกต้อง" };
   }
+
+  const parsedAllocations = transactionType === "expense" ? parseJobAllocations(formData, amount) : { allocations: [] };
+  if ("error" in parsedAllocations) return { error: parsedAllocations.error };
+  const allocations = parsedAllocations.allocations;
 
   const supabase = await createClient();
 
@@ -204,7 +273,7 @@ export async function updatePettyCashTransaction(id: string, formData: FormData)
     p_description: description,
     p_category: str(formData.get("category")),
     p_biller_name: str(formData.get("biller_name")),
-    p_job_no: str(formData.get("job_no")),
+    p_job_no: allocations[0]?.jobNo ?? null,
     p_vat_amount: num(formData.get("vat_amount")),
     p_wht_amount: whtAmount,
     p_transaction_date: str(formData.get("transaction_date")) ?? new Date().toISOString().slice(0, 10),
@@ -216,6 +285,10 @@ export async function updatePettyCashTransaction(id: string, formData: FormData)
     p_income_type: incomeType,
   });
   if (error) return { error: error.message };
+
+  // Always rewritten on edit, so removing or changing a JOB takes effect.
+  const allocError = await replaceJobAllocations(supabase, { column: "id", value: id }, allocations);
+  if (allocError) return { error: `บันทึกรายการสำเร็จ แต่บันทึกการแบ่ง Job ไม่สำเร็จ: ${allocError}` };
 
   if (docNoToSave) {
     const { data: renamed, error: renameError } = await supabase

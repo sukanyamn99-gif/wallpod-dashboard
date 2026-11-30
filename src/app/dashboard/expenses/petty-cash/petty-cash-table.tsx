@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatTHB } from "@/lib/format";
+import { pettyCashJobNos } from "@/lib/petty-cash-jobs";
 import type { PettyCashTransaction } from "@/lib/types";
 import { cancelPettyCashTransaction, deletePettyCashTransaction } from "./actions";
 
@@ -151,7 +152,7 @@ export function PettyCashTable({
         t.docNo.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
         (t.category ?? "").toLowerCase().includes(q) ||
-        (t.jobNo ?? "").toLowerCase().includes(q)
+        pettyCashJobNos(t).some((j) => j.toLowerCase().includes(q))
       );
     });
   }, [transactions, query, fromDate, toDate]);
@@ -308,7 +309,7 @@ export function PettyCashTable({
                   )}
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{t.category ?? "—"}</TableCell>
-                <TableCell className="whitespace-nowrap">{t.jobNo ?? "—"}</TableCell>
+                <TableCell className="whitespace-nowrap">{pettyCashJobNos(t).join(", ") || "—"}</TableCell>
                 <TableCell className={t.isCancelled ? "whitespace-nowrap line-through" : "whitespace-nowrap"}>
                   {t.description}
                 </TableCell>

@@ -728,6 +728,12 @@ export interface BankTransaction {
 
 export type PettyCashTransactionType = "topup" | "expense";
 
+// One JOB's share of a petty cash expense (see petty_cash_job_allocations).
+export interface PettyCashJobAllocation {
+  jobNo: string;
+  amount: number;
+}
+
 export interface PettyCashTransaction {
   id: string;
   docNo: string;
@@ -741,7 +747,9 @@ export interface PettyCashTransaction {
   createdAt: string;
   category: string | null;
   billerName: string | null;
+  // The first / primary JOB. Every JOB the cost is split across is in jobAllocations.
   jobNo: string | null;
+  jobAllocations: PettyCashJobAllocation[];
   // Which Project Sales cost column this expense counts toward (when tied to
   // a JOB); null = sort by the free-text category (rows saved before this).
   costBucket: CostBucket | null;

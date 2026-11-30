@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { DownloadPdfButton } from "@/components/dashboard/download-pdf-button";
 import { formatTHB } from "@/lib/format";
+import { pettyCashJobNos } from "@/lib/petty-cash-jobs";
 import type { PettyCashTransaction } from "@/lib/types";
 
 const FIXED_COLUMN_ORDER = ["ค่าจ้าง-ค่าบริการ", "อุปกรณ์สำนักงาน", "ค่าโทรศัพท์", "ค่าขนส่งสินค้า", "ค่าไปรษณีย์"];
@@ -122,7 +123,7 @@ export function PrintPettyCashView({
                 )}
                 <td className="border border-black p-1 text-right">{r && r.vatAmount ? formatTHB(r.vatAmount) : ""}</td>
                 <td className="border border-black p-1 text-right">{r && r.whtAmount ? formatTHB(r.whtAmount) : ""}</td>
-                <td className="border border-black p-1">{r?.jobNo ?? ""}</td>
+                <td className="border border-black p-1">{r ? pettyCashJobNos(r).join(", ") : ""}</td>
                 <td className="border border-black p-1 text-right">{r ? formatTHB(r.amount) : ""}</td>
               </tr>
             );
