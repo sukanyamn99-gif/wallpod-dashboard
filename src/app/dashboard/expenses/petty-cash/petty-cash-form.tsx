@@ -227,11 +227,23 @@ export function PettyCashForm({
     new Set([...(recentDescriptions?.[type] ?? []), ...DESCRIPTION_SUGGESTIONS[type]]),
   );
 
+  // The suggestions are a list under the box that opens while typing and
+  // narrows to what matches, instead of a wall of buttons that is always there.
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [descriptionQuery, setDescriptionQuery] = useState(initialData?.description ?? "");
+  const SUGGESTIONS_SHOWN = 8;
+  const descriptionMatches = descriptionChips.filter((s) => {
+    const q = descriptionQuery.trim().toLowerCase();
+    return s.toLowerCase() !== q && (q === "" || s.toLowerCase().includes(q));
+  });
+
   function fillDescription(text: string) {
     if (descriptionRef.current) {
       descriptionRef.current.value = text;
       descriptionRef.current.focus();
     }
+    setDescriptionQuery(text);
+    setDescriptionOpen(false);
   }
 
   function fillBiller(text: string) {
@@ -330,25 +342,49 @@ export function PettyCashForm({
 
       <div className="space-y-2">
         <Label htmlFor="description">รายการ</Label>
-        <Textarea
-          id="description"
-          name="description"
-          ref={descriptionRef}
-          defaultValue={initialData?.description}
-          placeholder="เช่น ซื้ออุปกรณ์สำนักงาน, เติมเงินสดย่อยประจำเดือน"
-          required
-        />
-        <div className="flex flex-wrap gap-1.5">
-          {descriptionChips.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => fillDescription(s)}
-              className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        <div className="relative">
+          <Textarea
+            id="description"
+            name="description"
+            ref={descriptionRef}
+            defaultValue={initialData?.description}
+            placeholder="เช่น ซื้ออุปกรณ์สำนักงาน — พิมพ์เพื่อดูรายการที่เคยใช้"
+            autoComplete="off"
+            onFocus={(e) => {
+              setDescriptionQuery(e.currentTarget.value);
+              setDescriptionOpen(true);
+            }}
+            onChange={(e) => {
+              setDescriptionQuery(e.currentTarget.value);
+              setDescriptionOpen(true);
+            }}
+            onBlur={() => setDescriptionOpen(false)}
+            required
+          />
+          {descriptionOpen && descriptionMatches.length > 0 && (
+            // onMouseDown keeps the box focused, so the click lands before it closes.
+            <ul
+              className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border bg-popover p-1 text-sm shadow-md"
+              onMouseDown={(e) => e.preventDefault()}
             >
-              {s}
-            </button>
-          ))}
+              {descriptionMatches.slice(0, SUGGESTIONS_SHOWN).map((suggestion) => (
+                <li key={suggestion}>
+                  <button
+                    type="button"
+                    onClick={() => fillDescription(suggestion)}
+                    className="w-full rounded px-2 py-1.5 text-left hover:bg-accent hover:text-accent-foreground"
+                  >
+                    {suggestion}
+                  </button>
+                </li>
+              ))}
+              {descriptionMatches.length > SUGGESTIONS_SHOWN && (
+                <li className="px-2 py-1 text-xs text-muted-foreground">
+                  พิมพ์เพิ่มเพื่อค้นหา — ยังมีอีก {descriptionMatches.length - SUGGESTIONS_SHOWN} รายการ
+                </li>
+              )}
+            </ul>
+          )}
         </div>
       </div>
 
