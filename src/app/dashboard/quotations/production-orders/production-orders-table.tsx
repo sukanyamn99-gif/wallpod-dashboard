@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { MonthTabs, filterByMonth, useDocMonth } from "@/components/dashboard/month-tabs";
 import Link from "next/link";
-import { Ban, Check, Eye, FileOutput, FolderCheck, Pencil, RotateCcw, X } from "lucide-react";
+import { Ban, Check, Eye, FileOutput, FolderCheck, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/table";
 import type { ProductionOrder } from "@/lib/types";
 import { formatTHB } from "@/lib/format";
-import { setProductionOrderCancelled } from "./actions";
+import { deleteProductionOrder, setProductionOrderCancelled } from "./actions";
 
 function CancelButton({ order }: { order: ProductionOrder }) {
   const [pending, startTransition] = useTransition();
@@ -46,7 +46,7 @@ function CancelButton({ order }: { order: ProductionOrder }) {
               variant="destructive"
               onClick={handleToggle}
               disabled={pending}
-              title={`ยืนยันยกเลิกใบลงผลิต "${order.docNo}"`}
+              title={`ยืนยันยกเลิกใบลงผลิต "${order.docNo}" (งานใน Project Sales จะถูกยกเลิกด้วย)`}
             >
               <Check className="h-3.5 w-3.5" />
             </Button>
@@ -60,7 +60,7 @@ function CancelButton({ order }: { order: ProductionOrder }) {
     }
     return (
       <div className="flex flex-col gap-1">
-        <Button size="icon-sm" variant="outline" onClick={() => setConfirming(true)} title="ยกเลิกใบลงผลิต">
+        <Button size="icon-sm" variant="outline" onClick={() => setConfirming(true)} title="ยกเลิกใบลงผลิต (และงานใน Project Sales) — เลข Job ยังนับต่อ">
           <Ban className="h-3.5 w-3.5" />
         </Button>
         {error && <p className="text-xs text-destructive">{error}</p>}
@@ -70,10 +70,64 @@ function CancelButton({ order }: { order: ProductionOrder }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <Button size="icon-sm" variant="outline" onClick={handleToggle} disabled={pending} title="กู้คืนใบลงผลิต">
+      <Button size="icon-sm" variant="outline" onClick={handleToggle} disabled={pending} title="กู้คืนใบลงผลิต (และงานใน Project Sales)">
         <RotateCcw className="h-3.5 w-3.5" />
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+function DeleteButton({ order }: { order: ProductionOrder }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  function handleDelete() {
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteProductionOrder(order.id);
+      if (result.error) setError(result.error);
+      setConfirming(false);
+    });
+  }
+
+  if (confirming) {
+    return (
+      <div className="flex flex-col gap-1">
+        <div className="flex gap-1">
+          <Button
+            size="icon-sm"
+            variant="destructive"
+            onClick={handleDelete}
+            disabled={pending}
+            title={`ยืนยันลบใบลงผลิต "${order.docNo}"${order.jobNumber ? ` และงาน ${order.jobNumber} ใน Project Sales` : ""} — ลบแล้วกู้คืนไม่ได้`}
+          >
+            <Check className="h-3.5 w-3.5" />
+          </Button>
+          <Button size="icon-sm" variant="outline" onClick={() => setConfirming(false)} disabled={pending} title="ไม่ลบ">
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+        <p className="max-w-56 text-xs text-destructive">
+          ลบแล้วกู้คืนไม่ได้ — งาน {order.jobNumber ?? ""} ใน Project Sales จะถูกลบด้วย และเลข Job นี้จะว่างให้งานใหม่ใช้
+        </p>
+        {error && <p className="max-w-56 text-xs text-destructive">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Button
+        size="icon-sm"
+        variant="destructive"
+        onClick={() => setConfirming(true)}
+        title="ลบใบลงผลิต (ลบงานใน Project Sales ด้วย และคืนเลข Job)"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
+      {error && <p className="max-w-56 text-xs text-destructive">{error}</p>}
     </div>
   );
 }
@@ -262,6 +316,7 @@ export function ProductionOrdersTable({
                         </Button>
                       ))}
                     <CancelButton order={o} />
+                    <DeleteButton order={o} />
                   </div>
                 </TableCell>
               </TableRow>

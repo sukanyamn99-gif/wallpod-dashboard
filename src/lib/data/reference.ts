@@ -166,13 +166,35 @@ export async function getNextJobNo(): Promise<string> {
   if (pErr) throw pErr;
   if (qErr) throw qErr;
 
+  // Every sequence number in use, and the ones handed out this calendar month.
+  // A cancelled job keeps its number (it is still in these lists, so it still
+  // counts); a DELETED job's number is gone from them, which leaves a gap.
+  const used = new Set<number>();
+  const thisMonth: number[] = [];
   let max = 0;
   const values = [...(projects ?? []).map((r) => r.job_no), ...(quotes ?? []).map((r) => r.job_number)];
   for (const value of values) {
-    const match = /^JB\d{4}(\d{3})$/.exec(value ?? "");
-    if (match) max = Math.max(max, parseInt(match[1], 10));
+    const match = /^JB(\d{2})(\d{2})(\d{3})$/.exec(value ?? "");
+    if (!match) continue;
+    const seqNo = parseInt(match[3], 10);
+    used.add(seqNo);
+    max = Math.max(max, seqNo);
+    if (match[1] === yy && match[2] === mm) thisMonth.push(seqNo);
   }
-  const seq = String(max + 1).padStart(3, "0");
+
+  // The lowest free number between this month's first and the highest in use
+  // fills the gap a deleted job left, so the run stays unbroken; otherwise the
+  // next one up. (Numbers before this month's first belong to earlier months.)
+  let next = max + 1;
+  if (thisMonth.length > 0) {
+    for (let candidate = Math.min(...thisMonth); candidate < max; candidate++) {
+      if (!used.has(candidate)) {
+        next = candidate;
+        break;
+      }
+    }
+  }
+  const seq = String(next).padStart(3, "0");
   return `JB${yy}${mm}${seq}`;
 }
 
