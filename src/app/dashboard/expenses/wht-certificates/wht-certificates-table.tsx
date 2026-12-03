@@ -124,7 +124,11 @@ export function WhtCertificatesTable({ rows: allRows }: { rows: WhtCertificateRo
       b.localeCompare(a),
     );
     return keys.map((key) => {
-      const rows = filtered.filter((v) => monthKeyOf(v.date) === key);
+      // By certificate number (newest first), not by date, so the running
+      // sequence reads straight down and a missing number stands out.
+      const rows = filtered
+        .filter((v) => monthKeyOf(v.date) === key)
+        .sort((a, b) => (b.whtCertNo ?? "").localeCompare(a.whtCertNo ?? "", undefined, { numeric: true }));
       return {
         key,
         label: monthLabelOf(key),
