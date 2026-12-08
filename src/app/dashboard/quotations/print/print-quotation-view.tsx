@@ -212,8 +212,10 @@ export function PrintQuotationView({
                   <td className={rowTd + " text-center whitespace-nowrap"}>{it.productCode ?? ""}</td>
                   <td className={rowTd + " text-center"}>
                     {it.imagePath && imageUrlsByPath[it.imagePath] && (
+                      // Whole picture, whatever its shape — drawings with
+                      // dimensions must not be cropped to a square.
                       // eslint-disable-next-line @next/next/no-img-element -- private signed URL preview, not an optimizable remote asset
-                      <img src={imageUrlsByPath[it.imagePath]} alt="" className="mx-auto h-24 w-24 object-cover" />
+                      <img src={imageUrlsByPath[it.imagePath]} alt="" className="mx-auto h-auto max-h-32 w-auto max-w-28 object-contain" />
                     )}
                   </td>
                   <td className={rowTd + " whitespace-pre-line text-left"}>{formatQuotationItemDescription(it)}</td>

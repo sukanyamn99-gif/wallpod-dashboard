@@ -269,7 +269,9 @@ export function QuotationForm({
     // ~64px on the printed quote), so 800x800 was needlessly large for what
     // gets stored — 400x400 at a lower quality cuts file size noticeably
     // while still looking sharp at the sizes this actually displays.
-    const blob = await resizeImageToBlob(file, 400, 400, 0.7);
+    // Large enough that the thin lines and dimension figures of a drawing stay
+    // readable when printed.
+    const blob = await resizeImageToBlob(file, 1000, 1000, 0.9);
     const item = items.find((it) => it.key === key);
     if (item?.image) URL.revokeObjectURL(item.image.previewUrl);
     updateItem(key, { image: { kind: "new", blob, previewUrl: URL.createObjectURL(blob) } });
@@ -494,7 +496,7 @@ export function QuotationForm({
               {it.image ? (
                 <div className="relative h-20 w-20">
                   {/* eslint-disable-next-line @next/next/no-img-element -- local blob or private signed URL preview, not an optimizable remote asset */}
-                  <img src={it.image.kind === "existing" ? imageUrlsByItemId?.[it.image.path] ?? "" : it.image.previewUrl} alt="" className="h-20 w-20 rounded border object-cover" />
+                  <img src={it.image.kind === "existing" ? imageUrlsByItemId?.[it.image.path] ?? "" : it.image.previewUrl} alt="" className="h-20 w-20 rounded border bg-white object-contain" />
                   <button type="button" onClick={() => removeItemImage(it.key)} className="absolute -right-1.5 -top-1.5 rounded-full bg-destructive p-0.5 text-destructive-foreground">
                     <X className="h-3 w-3" />
                   </button>
