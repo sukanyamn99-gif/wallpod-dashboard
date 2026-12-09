@@ -147,7 +147,6 @@ export async function updatePurchaseRequest(id: string, formData: FormData) {
   if (!profile) return { error: "กรุณาเข้าสู่ระบบ" };
   const existing = await getPurchaseRequestById(id);
   if (!existing) return { error: "ไม่พบใบขอซื้อนี้ในระบบ" };
-  if (existing.hasPurchaseOrder) return { error: "แก้ไขไม่ได้ — ได้ออกใบสั่งซื้อจากใบขอซื้อนี้ไปแล้ว" };
   if (!canEditPurchaseRequest(profile, existing)) return { error: "ไม่มีสิทธิ์แก้ไขใบขอซื้อนี้" };
 
   const parsed = parseRequestForm(formData);
@@ -157,8 +156,9 @@ export async function updatePurchaseRequest(id: string, formData: FormData) {
   const supabase = await createClient();
 
   // Changing an already-decided request means the decision no longer applies
-  // to what it now says — back to pending, to be approved again.
-  const resetsApproval = existing.status !== "รออนุมัติ";
+  // to what it now says — back to pending, to be approved again. Not once a
+  // ใบสั่งซื้อ is out: only an approver can edit then, and the order stands.
+  const resetsApproval = existing.status !== "รออนุมัติ" && !existing.hasPurchaseOrder;
   const { error: updateErr } = await supabase
     .from("purchase_requests")
     .update({

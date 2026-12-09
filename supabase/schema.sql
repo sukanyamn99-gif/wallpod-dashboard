@@ -1825,7 +1825,8 @@ create table purchase_order_items (
   product_sku_snapshot text,
   unit_snapshot text not null default 'ชิ้น',
   quantity numeric(14,2) not null,
-  unit_price numeric(14,2) not null default 0
+  unit_price numeric(14,2) not null default 0,
+  sort_order integer not null default 0
 );
 
 alter table purchase_orders enable row level security;
@@ -1840,6 +1841,24 @@ create policy purchase_orders_delete on purchase_orders for delete
 create policy purchase_order_items_select on purchase_order_items for select using (my_role() <> 'sales');
 create policy purchase_order_items_insert on purchase_order_items for insert
   with check (my_role() in ('owner', 'manager', 'production', 'support_sale', 'account'));
+-- Editing an order (see migration_118): owner/manager or whoever issued it.
+create policy purchase_orders_update on purchase_orders for update
+  using (my_role() in ('owner', 'manager') or ordered_by = auth.uid())
+  with check (my_role() in ('owner', 'manager') or ordered_by = auth.uid());
+create policy purchase_order_items_update on purchase_order_items for update
+  using (exists (
+    select 1 from purchase_orders o
+    where o.id = order_id and (my_role() in ('owner', 'manager') or o.ordered_by = auth.uid())
+  ))
+  with check (exists (
+    select 1 from purchase_orders o
+    where o.id = order_id and (my_role() in ('owner', 'manager') or o.ordered_by = auth.uid())
+  ));
+create policy purchase_order_items_delete on purchase_order_items for delete
+  using (exists (
+    select 1 from purchase_orders o
+    where o.id = order_id and (my_role() in ('owner', 'manager') or o.ordered_by = auth.uid())
+  ));
 
 create table purchase_order_receipts (
   id uuid primary key default gen_random_uuid(),

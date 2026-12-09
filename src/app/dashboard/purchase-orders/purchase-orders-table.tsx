@@ -5,7 +5,7 @@ import { ALL_MONTHS, MonthTabs, filterByMonth, useDocMonth } from "@/components/
 import { MonthlyAmountDonut, buildMonthlySlices } from "@/components/dashboard/monthly-amount-donut";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Eye, PackageCheck, Printer, Trash2, X } from "lucide-react";
+import { Check, Eye, PackageCheck, Pencil, Printer, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatTHB } from "@/lib/format";
+import { canEditPurchaseOrder } from "@/lib/purchase-order-edit";
 import type { Profile, PurchaseOrder, PurchaseOrderReceivingStatus } from "@/lib/types";
 import { deletePurchaseOrder } from "./actions";
 
@@ -192,6 +193,17 @@ export function PurchaseOrdersTable({
                         className="border-emerald-500/50 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
                       >
                         <PackageCheck className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    {canEditPurchaseOrder(currentProfile, o) && (
+                      <Button
+                        size="icon-sm"
+                        variant="outline"
+                        nativeButton={false}
+                        render={<Link href={`/dashboard/purchase-orders/edit/${o.id}`} />}
+                        title="แก้ไข"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
                       </Button>
                     )}
                     {canDelete(currentProfile, o) && <DeleteButton order={o} />}

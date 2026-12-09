@@ -39,6 +39,7 @@ type ItemRow = {
   unit_snapshot: string;
   quantity: number | string;
   unit_price: number | string;
+  sort_order?: number | null;
 };
 
 function receivingStatusOf(items: PurchaseOrderItem[]): PurchaseOrderReceivingStatus {
@@ -55,11 +56,13 @@ async function getItemsByOrderIds(supabase: Awaited<ReturnType<typeof createClie
 
   const { data: itemRows, error: itemsErr } = await supabase
     .from("purchase_order_items")
-    .select("id, order_id, stock_product_id, product_name_snapshot, product_sku_snapshot, unit_snapshot, quantity, unit_price")
+    // "*" rather than a column list so reading still works before
+    // migration_118 has added sort_order.
+    .select("*")
     .in("order_id", orderIds);
   if (itemsErr) throw itemsErr;
 
-  const rows = (itemRows ?? []) as ItemRow[];
+  const rows = ((itemRows ?? []) as ItemRow[]).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const itemIds = rows.map((r) => r.id);
 
   // Sum received quantity per order line from every receipt ever recorded

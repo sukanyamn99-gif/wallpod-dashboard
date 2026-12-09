@@ -3,8 +3,9 @@
 import { useActionState, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Package, Settings2, X } from "lucide-react";
+import { Package, Plus, Settings2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DateInput } from "@/components/ui/date-input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -25,8 +26,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatTHB } from "@/lib/format";
-import { createPurchaseOrder } from "./actions";
-import type { PurchaseRequest, StockProduct, Supplier } from "@/lib/types";
+import { createPurchaseOrder, updatePurchaseOrder } from "./actions";
+import type { PurchaseOrder, PurchaseRequest, StockProduct, Supplier } from "@/lib/types";
 
 const initialState = { error: null as string | null, id: undefined as string | undefined };
 
@@ -42,6 +43,10 @@ interface SelectedItem {
   unit: string;
   quantity: number;
   unitPrice: number;
+  // Set when editing: the saved line this row is, and how much of it has
+  // already been received.
+  rowId?: string;
+  received?: number;
 }
 
 let nextKey = 1;
@@ -50,10 +55,13 @@ export function PurchaseOrderForm({
   approvedRequests,
   suppliers,
   stockProducts,
+  order,
 }: {
   approvedRequests: PurchaseRequest[];
   suppliers: Supplier[];
   stockProducts: StockProduct[];
+  // Given when editing an existing ใบสั่งซื้อ.
+  order?: PurchaseOrder;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -62,13 +70,26 @@ export function PurchaseOrderForm({
 
   const [requestId, setRequestId] = useState(preselectedRequestId);
   const [supplierId, setSupplierId] = useState(
-    () => approvedRequests.find((r) => r.id === preselectedRequestId)?.supplierId ?? "",
+    () => (order ? order.supplierId : approvedRequests.find((r) => r.id === preselectedRequestId)?.supplierId) ?? "",
   );
   const [todayMs] = useState(() => Date.now());
-  const [creditDays, setCreditDays] = useState("30");
-  const [discountAmount, setDiscountAmount] = useState("");
-  const [whtPercent, setWhtPercent] = useState("");
+  const [creditDays, setCreditDays] = useState(order ? String(order.creditDays) : "30");
+  const [discountAmount, setDiscountAmount] = useState(order?.discountAmount ? String(order.discountAmount) : "");
+  const [whtPercent, setWhtPercent] = useState(order?.whtPercent ? String(order.whtPercent) : "");
   const [items, setItems] = useState<SelectedItem[]>(() => {
+    if (order) {
+      return order.items.map((it) => ({
+        key: nextKey++,
+        rowId: it.id,
+        received: it.receivedQuantity,
+        stockProductId: it.stockProductId,
+        sku: it.productSku ?? "",
+        name: it.productName,
+        unit: it.unit,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+      }));
+    }
     const pr = approvedRequests.find((r) => r.id === preselectedRequestId);
     if (!pr) return [];
     return pr.items.map((it) => ({
@@ -87,6 +108,11 @@ export function PurchaseOrderForm({
   const [, startTransition] = useTransition();
 
   const [state, formAction, pending] = useActionState(async (_prev: typeof initialState, formData: FormData) => {
+    if (order) {
+      const result = await updatePurchaseOrder(order.id, formData);
+      if (!result.error) router.push(`/dashboard/purchase-orders/view/${order.id}`);
+      return { error: result.error, id: order.id };
+    }
     const result = await createPurchaseOrder(formData);
     if (!result.error && result.id) {
       router.push(`/dashboard/purchase-orders/view/${result.id}`);
@@ -120,6 +146,19 @@ export function PurchaseOrderForm({
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, [field]: value } : it)));
   }
 
+  // Name and unit are only editable on lines that are not tied to a catalog
+  // product and have nothing received against them.
+  function updateText(key: number, field: "name" | "unit", value: string) {
+    setItems((prev) => prev.map((it) => (it.key === key ? { ...it, [field]: value } : it)));
+  }
+
+  function addItem() {
+    setItems((prev) => [
+      ...prev,
+      { key: nextKey++, stockProductId: null, sku: "", name: "", unit: "ชิ้น", quantity: 1, unitPrice: 0 },
+    ]);
+  }
+
   function removeItem(key: number) {
     setItems((prev) => prev.filter((it) => it.key !== key));
   }
@@ -143,6 +182,7 @@ export function PurchaseOrderForm({
         fd.set("discount_amount", discountAmount || "0");
         fd.set("wht_percent", whtPercent || "0");
         for (const it of items) {
+          fd.append("item_id", it.rowId ?? "");
           fd.append("item_product_id", it.stockProductId ?? "");
           fd.append("item_name", it.name);
           fd.append("item_sku", it.sku);
@@ -158,29 +198,36 @@ export function PurchaseOrderForm({
       <div className="space-y-4">
         {state.error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{state.error}</p>}
 
-        <div className="space-y-2">
-          <Label htmlFor="request_id">ใบขอซื้อ (ที่อนุมัติแล้ว)</Label>
-          <input type="hidden" name="request_id" value={requestId} />
-          <Select
-            value={requestId}
-            onValueChange={(v) => handleSelectRequest(v ?? "")}
-            items={approvedRequests.map((r) => ({ value: r.id, label: `${r.docNo} — ${r.departmentName ?? "—"}` }))}
-          >
-            <SelectTrigger id="request_id" className="w-full">
-              <SelectValue placeholder="— เลือกใบขอซื้อ —" />
-            </SelectTrigger>
-            <SelectContent>
-              {approvedRequests.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  {r.docNo} — {r.departmentName ?? "—"} ({r.items.length} รายการ)
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {approvedRequests.length === 0 && (
-            <p className="text-xs text-muted-foreground">ยังไม่มีใบขอซื้อที่อนุมัติแล้ว — ไปอนุมัติที่หน้าใบขอซื้อก่อน</p>
-          )}
-        </div>
+        {order ? (
+          <div className="space-y-1">
+            <Label>ใบขอซื้อ</Label>
+            <p className="text-sm">{order.requestDocNo}</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Label htmlFor="request_id">ใบขอซื้อ (ที่อนุมัติแล้ว)</Label>
+            <input type="hidden" name="request_id" value={requestId} />
+            <Select
+              value={requestId}
+              onValueChange={(v) => handleSelectRequest(v ?? "")}
+              items={approvedRequests.map((r) => ({ value: r.id, label: `${r.docNo} — ${r.departmentName ?? "—"}` }))}
+            >
+              <SelectTrigger id="request_id" className="w-full">
+                <SelectValue placeholder="— เลือกใบขอซื้อ —" />
+              </SelectTrigger>
+              <SelectContent>
+                {approvedRequests.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.docNo} — {r.departmentName ?? "—"} ({r.items.length} รายการ)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {approvedRequests.length === 0 && (
+              <p className="text-xs text-muted-foreground">ยังไม่มีใบขอซื้อที่อนุมัติแล้ว — ไปอนุมัติที่หน้าใบขอซื้อก่อน</p>
+            )}
+          </div>
+        )}
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -211,7 +258,7 @@ export function PurchaseOrderForm({
 
         <div className="space-y-2">
           <Label htmlFor="expected_date">วันที่คาดว่าจะได้รับสินค้า</Label>
-          <DateInput id="expected_date" name="expected_date" />
+          <DateInput id="expected_date" name="expected_date" defaultValue={order?.expectedDate ?? undefined} />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -222,7 +269,9 @@ export function PurchaseOrderForm({
           <div className="space-y-2">
             <Label>ครบกำหนด</Label>
             <p className="flex h-8 items-center text-sm text-muted-foreground">
-              {new Date(todayMs + (Number(creditDays) || 0) * 86400000).toLocaleDateString("th-TH")}
+              {new Date(
+                (order ? new Date(order.orderDate).getTime() : todayMs) + (Number(creditDays) || 0) * 86400000,
+              ).toLocaleDateString("th-TH")}
             </p>
           </div>
         </div>
@@ -240,7 +289,12 @@ export function PurchaseOrderForm({
 
         <div className="space-y-2">
           <Label htmlFor="note">หมายเหตุ</Label>
-          <Textarea id="note" name="note" placeholder="เงื่อนไขการสั่งซื้อ, ข้อมูลเพิ่มเติม..." />
+          <Textarea
+            id="note"
+            name="note"
+            defaultValue={order?.note ?? ""}
+            placeholder="เงื่อนไขการสั่งซื้อ, ข้อมูลเพิ่มเติม..."
+          />
         </div>
 
         <div className="space-y-1 rounded-lg border p-3 text-sm">
@@ -273,11 +327,13 @@ export function PurchaseOrderForm({
 
       {/* Right column */}
       <div className="space-y-4">
-        <Label>รายการสินค้า (จากใบขอซื้อที่เลือก)</Label>
+        <Label>{order ? "รายการสินค้า" : "รายการสินค้า (จากใบขอซื้อที่เลือก)"}</Label>
         {items.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center">
             <Package className="mx-auto h-8 w-8 text-muted-foreground" />
-            <p className="mt-2 text-sm text-muted-foreground">เลือกใบขอซื้อด้านซ้ายเพื่อดึงรายการสินค้า</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {order ? "ไม่มีรายการสินค้า" : "เลือกใบขอซื้อด้านซ้ายเพื่อดึงรายการสินค้า"}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border">
@@ -296,17 +352,42 @@ export function PurchaseOrderForm({
                 {items.map((it) => (
                   <TableRow key={it.key}>
                     <TableCell className="whitespace-nowrap">{it.sku || (it.stockProductId ? "—" : "ยังไม่มีในระบบสินค้า")}</TableCell>
-                    <TableCell className="min-w-[140px]">{it.name}</TableCell>
+                    <TableCell className="min-w-[140px]">
+                      {order && !it.stockProductId && !it.received ? (
+                        <Input
+                          value={it.name}
+                          onChange={(e) => updateText(it.key, "name", e.target.value)}
+                          placeholder="ชื่อสินค้า"
+                          aria-label="ชื่อสินค้า"
+                        />
+                      ) : (
+                        it.name
+                      )}
+                      {!!it.received && (
+                        <p className="text-xs text-muted-foreground">
+                          รับแล้ว {it.received} {it.unit}
+                        </p>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
                         <NumberInput
-                          min={0.01}
+                          min={it.received || 0.01}
                           step={0.01}
                           value={it.quantity}
                           onChange={(v) => updateItem(it.key, "quantity", Number(v))}
                           className="w-20"
                         />
-                        <span className="text-xs whitespace-nowrap text-muted-foreground">{it.unit}</span>
+                        {order && !it.stockProductId && !it.received ? (
+                          <Input
+                            value={it.unit}
+                            onChange={(e) => updateText(it.key, "unit", e.target.value)}
+                            aria-label="หน่วย"
+                            className="w-16"
+                          />
+                        ) : (
+                          <span className="text-xs whitespace-nowrap text-muted-foreground">{it.unit}</span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -320,7 +401,14 @@ export function PurchaseOrderForm({
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">{formatTHB(it.quantity * it.unitPrice)}</TableCell>
                     <TableCell>
-                      <Button type="button" variant="outline" size="icon-sm" onClick={() => removeItem(it.key)}>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => removeItem(it.key)}
+                        disabled={!!it.received}
+                        title={it.received ? "ลบไม่ได้ — รับสินค้าแล้ว" : "ลบรายการ"}
+                      >
                         <X className="h-3.5 w-3.5" />
                       </Button>
                     </TableCell>
@@ -331,12 +419,23 @@ export function PurchaseOrderForm({
           </div>
         )}
 
+        {order && (
+          <Button type="button" variant="outline" size="sm" onClick={addItem}>
+            <Plus className="h-3.5 w-3.5" />
+            เพิ่มรายการ
+          </Button>
+        )}
+
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => router.push("/dashboard/purchase-orders")}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => router.push(order ? `/dashboard/purchase-orders/view/${order.id}` : "/dashboard/purchase-orders")}
+          >
             ยกเลิก
           </Button>
           <Button type="submit" disabled={pending}>
-            {pending ? "กำลังบันทึก..." : "บันทึกใบสั่งซื้อ"}
+            {pending ? "กำลังบันทึก..." : order ? "บันทึกการแก้ไข" : "บันทึกใบสั่งซื้อ"}
           </Button>
         </div>
       </div>

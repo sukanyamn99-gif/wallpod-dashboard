@@ -297,7 +297,13 @@ export function PurchaseRequestForm({
       <div className="space-y-4">
         {state.error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{state.error}</p>}
 
-        {mode === "edit" && initialData && initialData.status !== "รออนุมัติ" && (
+        {mode === "edit" && initialData?.hasPurchaseOrder && (
+          <p className="rounded-md bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
+            ออกใบสั่งซื้อจากใบนี้ไปแล้ว — การแก้ไขใบขอซื้อจะไม่เปลี่ยนใบสั่งซื้อ ถ้าต้องการให้ตรงกันให้แก้ใบสั่งซื้อด้วย
+          </p>
+        )}
+
+        {mode === "edit" && initialData && !initialData.hasPurchaseOrder && initialData.status !== "รออนุมัติ" && (
           <p className="rounded-md bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
             ใบนี้อยู่ในสถานะ &quot;{initialData.status}&quot; — เมื่อบันทึกการแก้ไข จะกลับไปเป็น &quot;รออนุมัติ&quot; และต้องอนุมัติใหม่อีกครั้ง
           </p>

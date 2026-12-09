@@ -20,7 +20,6 @@ export default async function EditPurchaseRequestPage({ params }: { params: Prom
 
   let blockedReason: string | null = null;
   if (!request) blockedReason = "ไม่พบใบขอซื้อนี้ในระบบ";
-  else if (request.hasPurchaseOrder) blockedReason = "แก้ไขไม่ได้ — ได้ออกใบสั่งซื้อจากใบขอซื้อนี้ไปแล้ว";
   else if (!canEditPurchaseRequest(profile, request)) blockedReason = "ไม่มีสิทธิ์แก้ไขใบขอซื้อนี้";
 
   const [departments, stockProducts, suppliers, jobNoSuggestions, jobNoLookup] = blockedReason

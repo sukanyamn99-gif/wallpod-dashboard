@@ -14,6 +14,7 @@ import {
 import { getPurchaseOrderById } from "@/lib/data/purchase-orders";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage, canSeeCosts } from "@/lib/permissions";
+import { canEditPurchaseOrder } from "@/lib/purchase-order-edit";
 import { formatTHB } from "@/lib/format";
 import type { PurchaseOrderReceivingStatus } from "@/lib/types";
 
@@ -53,6 +54,11 @@ export default async function PurchaseOrderDetailPage({ params }: { params: Prom
             >
               พิมพ์
             </Button>
+            {canEditPurchaseOrder(profile, order) && (
+              <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/dashboard/purchase-orders/edit/${id}`} />}>
+                แก้ไข
+              </Button>
+            )}
             {order.receivingStatus !== "รับครบแล้ว" && (
               <Button size="sm" nativeButton={false} render={<Link href={`/dashboard/purchase-order-receipts/new?orderId=${id}`} />}>
                 รับสินค้าตามใบสั่งซื้อนี้
