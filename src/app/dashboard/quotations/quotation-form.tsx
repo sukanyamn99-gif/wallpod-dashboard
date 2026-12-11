@@ -164,6 +164,8 @@ export function QuotationForm({
   const router = useRouter();
   const [, startTransition] = useTransition();
 
+  // Only editable on an existing quotation; a new one gets the next number.
+  const [docNo, setDocNo] = useState(initialData?.docNo ?? "");
   const [quoteDate, setQuoteDate] = useState(initialData?.quoteDate ?? new Date().toISOString().slice(0, 10));
   const [deliveryDate, setDeliveryDate] = useState(initialData?.deliveryDate ?? "");
   const [projectName, setProjectName] = useState(initialData?.projectName ?? "");
@@ -322,6 +324,7 @@ export function QuotationForm({
     }
 
     const fd = new FormData();
+    if (mode === "edit") fd.set("doc_no", docNo);
     fd.set("quote_date", quoteDate);
     fd.set("project_name", projectName);
     fd.set("attn", attn);
@@ -394,6 +397,12 @@ export function QuotationForm({
       className="space-y-6"
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {mode === "edit" && (
+          <div className="space-y-2 sm:col-span-2 lg:col-span-3">
+            <Label htmlFor="doc_no">เลขที่ใบเสนอราคา *</Label>
+            <Input id="doc_no" value={docNo} onChange={(e) => setDocNo(e.target.value)} className="sm:max-w-xs" required />
+          </div>
+        )}
         <div className="space-y-2">
           <Label>วันที่</Label>
           <DateInput value={quoteDate} onChange={setQuoteDate} />

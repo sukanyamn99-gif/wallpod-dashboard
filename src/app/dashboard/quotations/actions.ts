@@ -189,6 +189,34 @@ function parseHeader(formData: FormData) {
   };
 }
 
+// Whether a quotation may be renumbered. Links between records go by id, but
+// billing documents also carry the number as printed text (and some find the
+// JOB NO. through that text), so a number already used there stays as it is.
+async function checkNewDocNo(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  oldDocNo: string,
+  newDocNo: string,
+): Promise<string | null> {
+  const taken = await supabase.from("quotations").select("id").eq("doc_no", newDocNo).neq("id", id).limit(1);
+  if (taken.error) return taken.error.message;
+  if (taken.data.length > 0) return `เลขที่ ${newDocNo} ถูกใช้กับใบเสนอราคาอื่นแล้ว`;
+
+  const count = () => supabase.from("billing_note_items").select("id", { count: "exact", head: true });
+  const uses = await Promise.all([
+    count().eq("quotation_id", id),
+    count().ilike("invoice_no_snapshot", `%${oldDocNo}%`),
+    count().ilike("manual_description", `%${oldDocNo}%`),
+  ]);
+  for (const use of uses) {
+    if (use.error) return use.error.message;
+    if ((use.count ?? 0) > 0) {
+      return `เปลี่ยนเลขที่ไม่ได้ — มีเอกสาร (ใบแจ้งหนี้/ใบกำกับภาษี ฯลฯ) อ้างอิง ${oldDocNo} อยู่`;
+    }
+  }
+  return null;
+}
+
 // Best-effort side effect, not part of the quotation's own transaction — a
 // failure here never blocks saving the quotation, same convention as this
 // app's other secondary writes (e.g. item image uploads). Updates an
@@ -358,9 +386,17 @@ export async function updateQuotation(id: string, formData: FormData) {
 
   const supabase = await createClient();
 
+  const docNo = str(formData.get("doc_no")) ?? existing.docNo;
+  const renumbered = docNo !== existing.docNo;
+  if (renumbered) {
+    const problem = await checkNewDocNo(supabase, id, existing.docNo, docNo);
+    if (problem) return { error: problem };
+  }
+
   const { error: updateErr } = await supabase
     .from("quotations")
     .update({
+      doc_no: docNo,
       quote_date: header.quoteDate,
       project_name: header.projectName,
       attn: header.attn,
@@ -384,6 +420,7 @@ export async function updateQuotation(id: string, formData: FormData) {
     .eq("id", id);
   if (updateErr) return { error: updateErr.message };
 
+  if (renumbered) await logActivity("เปลี่ยนเลขที่ใบเสนอราคา", `${existing.docNo} → ${docNo}`);
   await syncCustomerContactInfo(supabase, header);
 
   // Best-effort: remove Storage objects for images the user explicitly
