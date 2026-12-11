@@ -150,14 +150,18 @@ export function QuotationsTable({ quotations }: { quotations: Quotation[] }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     // Typing a search looks through every month; otherwise the chosen month applies.
-    if (!q) return filterByMonth(quotations, (row) => row.quoteDate, month);
-    return quotations.filter(
-      (r) =>
-        r.docNo.toLowerCase().includes(q) ||
-        r.customerName.toLowerCase().includes(q) ||
-        r.projectName.toLowerCase().includes(q) ||
-        (r.salesRepName ?? "").toLowerCase().includes(q),
-    );
+    const rows = !q
+      ? filterByMonth(quotations, (row) => row.quoteDate, month)
+      : quotations.filter(
+          (r) =>
+            r.docNo.toLowerCase().includes(q) ||
+            r.customerName.toLowerCase().includes(q) ||
+            r.projectName.toLowerCase().includes(q) ||
+            (r.salesRepName ?? "").toLowerCase().includes(q),
+        );
+    // By quotation number, newest first — a renumbered quotation sits where its
+    // number says, not where it was created.
+    return [...rows].sort((a, b) => b.docNo.localeCompare(a.docNo, undefined, { numeric: true }));
   }, [quotations, query, month]);
 
   // Size the table to the room left on this screen, so its own scrollbars
