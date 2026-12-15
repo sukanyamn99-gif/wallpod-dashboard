@@ -6,6 +6,7 @@ import {
   usesExactTotal,
   usesSplitRounds,
 } from "@/lib/billing-document-summary";
+import { unclaimedSourceLines } from "@/lib/unclaimed-source-lines";
 import type {
   BillableBillingNoteItem,
   BillableTaxInvoice,
@@ -248,13 +249,17 @@ export async function getBillableTaxInvoicesForCustomer(
 
   let claimedQuery = supabase
     .from("billing_note_items")
-    .select("quotation_id, billing_note_id, billing_notes!inner(doc_type)")
+    .select("quotation_id, amount, billing_note_id, billing_notes!inner(doc_type, doc_date)")
     .eq("billing_notes.doc_type", targetDocType)
     .not("quotation_id", "is", null);
   if (excludeDocId) claimedQuery = claimedQuery.neq("billing_note_id", excludeDocId);
   const { data: claimed, error: claimedErr } = await claimedQuery;
   if (claimedErr) throw claimedErr;
-  const billedQuotationIds = new Set((claimed ?? []).map((row) => row.quotation_id as string));
+  const claims = (claimed ?? []).map((row) => ({
+    quotationId: row.quotation_id as string,
+    amount: Number(row.amount),
+    docDate: (row.billing_notes as unknown as { doc_date: string }).doc_date,
+  }));
 
   const result: BillableTaxInvoice[] = [];
   for (const inv of invoices ?? []) {
@@ -267,8 +272,8 @@ export async function getBillableTaxInvoicesForCustomer(
     if (items.length === 0) continue;
 
     // A source document can bundle several quotations (e.g. one invoice
-    // billing 2 accepted quotations together) — each still-unclaimed one is
-    // its own separately billable row here, not just the first found.
+    // billing 2 accepted quotations together) — each one is its own
+    // separately billable row here, not just the first found.
     // Amounts are allocated proportionally across ALL of the invoice's own
     // lines so a row for one quotation reflects only its own fair share of
     // the invoice's discount/VAT/WHT/retention, not the whole invoice's
@@ -280,7 +285,7 @@ export async function getBillableTaxInvoicesForCustomer(
       Number(inv.retention_percent),
     );
     items.forEach((it, i) => {
-      if (!it.quotation_id || billedQuotationIds.has(it.quotation_id)) return;
+      if (!it.quotation_id) return;
       result.push({
         id: `${inv.id}:${it.quotation_id}`,
         sourceDocId: inv.id,
@@ -296,7 +301,7 @@ export async function getBillableTaxInvoicesForCustomer(
       });
     });
   }
-  return result;
+  return unclaimedSourceLines(result, claims);
 }
 
 // Manually-typed line items for a customer (no quotation_id/payment_id at
