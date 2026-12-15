@@ -361,7 +361,7 @@ export async function getBillableBillingNoteItemsForCustomer(
   // receipt line cancels out one matching candidate, so two identical deposits
   // are not both hidden by a single receipt.
   const lineKey = (description: string, amount: number) =>
-    `${description.replace(/s+/g, " ").trim()}|${Number(amount).toFixed(2)}`;
+    `${description.replace(/\s+/g, " ").trim()}|${Number(amount).toFixed(2)}`;
   const receiptedLineCounts = new Map<string, number>();
   if (targetDocType === "receipt") {
     let receiptsQuery = supabase
