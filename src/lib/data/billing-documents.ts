@@ -175,7 +175,7 @@ export async function getReceivedInvoicesForCustomer(
     if (deductedErr) throw deductedErr;
     // The field is free text — "INV…001, INV…002" — so match each INV… number in it.
     alreadyDeducted = new Set(
-      (deducted ?? []).flatMap((row) => String(row.deposit_deduction_invoice_no ?? "").match(/INVd+/g) ?? []),
+      (deducted ?? []).flatMap((row) => String(row.deposit_deduction_invoice_no ?? "").match(/INV[\d-]*\d/g) ?? []),
     );
   }
   return combined
