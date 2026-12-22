@@ -46,6 +46,11 @@ const CREDIT_DAYS_ITEMS = [
   { value: "15", label: "15 วัน" },
   { value: "30", label: "30 วัน" },
 ];
+const INSTALLMENT_ADJUST_ITEMS = [
+  { value: "0", label: "ไม่ปรับ" },
+  { value: "0.01", label: "+0.01 บาท" },
+  { value: "-0.01", label: "-0.01 บาท" },
+];
 // The company's own receiving account — printed identically on quotations
 // (see print-quotation-view.tsx's "ชื่อบัญชี : บริษัท คูนเว จำกัด
 // ธนาคารกรุงศรี : 403-0-00726-8"). Auto-filled when โอนเงิน is picked so
@@ -341,6 +346,13 @@ export function BillingDocumentForm({
   // WHT at deposit time, so this document's own WHT line must only cover
   // the remaining half, not the job's full WHT a second time.
   const [depositWhtAmount, setDepositWhtAmount] = useState(String(initialData?.depositWhtAmount ?? 0));
+  // A satang added to / taken off the last installment's total, so it can match
+  // the invoice it was billed on (see computeBillingDocumentSummary). Only used
+  // by a round-by-round document that deducts a deposit; saved as its
+  // rounding_amount.
+  const [installmentAdjust, setInstallmentAdjust] = useState(
+    initialData?.roundingAmount === 0.01 ? "0.01" : initialData?.roundingAmount === -0.01 ? "-0.01" : "0",
+  );
   // ใบเสร็จรับเงิน-only — printed in its payment-method + bank-details footer.
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">(initialData?.paymentMethod ?? "");
   const [bankName, setBankName] = useState(initialData?.bankName ?? "");
@@ -920,6 +932,10 @@ export function BillingDocumentForm({
   // the whole-job calculation (plus its satang rounding) so it never shifts.
   const splitRounds = usesSplitRounds(mode === "create" ? null : initialData?.createdAt, docType);
   const exactTotal = usesExactTotal(mode === "create" ? null : initialData?.createdAt);
+  // Only a round-by-round document that deducts a deposit has an installment
+  // to adjust.
+  const canAdjustInstallment = splitRounds && (Number(depositDeductionAmount) || 0) > 0;
+  const installmentAdjustAmount = canAdjustInstallment ? Number(installmentAdjust) || 0 : 0;
   const summary = useMemo(() => {
     const base = computeBillingDocumentSummary(
       selectedItems,
@@ -928,12 +944,12 @@ export function BillingDocumentForm({
       Number(retentionPercent) || 0,
       Number(depositDeductionAmount) || 0,
       Number(depositWhtAmount) || 0,
-      0,
+      installmentAdjustAmount,
       splitRounds,
       exactTotal,
     );
     return splitRounds ? base : withSatangRounding(base);
-  }, [selectedItems, discountAmount, whtPercent, retentionPercent, depositDeductionAmount, depositWhtAmount, splitRounds, exactTotal]);
+  }, [selectedItems, discountAmount, whtPercent, retentionPercent, depositDeductionAmount, depositWhtAmount, installmentAdjustAmount, splitRounds, exactTotal]);
 
   // The printed line order (per the user's "อยากให้คุมลำดับเองได้" request —
   // items previously printed in whatever order Postgres happened to return
@@ -1057,7 +1073,9 @@ export function BillingDocumentForm({
         // sentinel literally — overwrite with the real state, which is
         // already "" when no sales rep is picked.
         fd.set("sales_rep_id", salesRepId);
-        fd.set("rounding_amount", String(summary.roundingAmount));
+        // A round-by-round installment has no ปัดเศษ line (summary.roundingAmount
+        // is 0 there); its satang adjustment is what gets stored.
+        fd.set("rounding_amount", String(summary.installmentTotal !== null ? installmentAdjustAmount : summary.roundingAmount));
         // For every type but ใบเสร็จรับเงิน this only ever has a value in
         // create mode (edit doesn't render that picker there). ใบเสร็จรับเงิน
         // renders its own field in both modes — see the ลูกค้า section below.
@@ -1941,6 +1959,27 @@ export function BillingDocumentForm({
             <div className="flex justify-between">
               <span className="text-muted-foreground">จำนวนเงินรวม</span>
               <span>{formatTHB(summary.installmentTotal)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">
+                ปรับยอดงวดนี้ (ให้เท่าใบแจ้งหนี้ที่ออกไปแล้ว)
+              </span>
+              <Select
+                items={INSTALLMENT_ADJUST_ITEMS}
+                value={installmentAdjust}
+                onValueChange={(v) => setInstallmentAdjust((v as string) ?? "0")}
+              >
+                <SelectTrigger id="installment_adjust" className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {INSTALLMENT_ADJUST_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             {Number(whtPercent) > 0 && (
               <div className="flex justify-between text-destructive">

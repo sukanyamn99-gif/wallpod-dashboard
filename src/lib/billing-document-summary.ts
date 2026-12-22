@@ -145,7 +145,12 @@ export function computeBillingDocumentSummary(
     // one that gives that VAT and that total — usually the plain
     // "whole − deposit" figure, a satang off it when the deposit's own
     // rounding forces it.
-    const remainingTotal = round2(totalAfterVat - depositGross);
+    // roundingAmount is, on a round-by-round document, a satang the staff
+    // chose to add to / take off THIS installment's total (stored in
+    // billing_notes.rounding_amount, 0 by default) — e.g. +0.01 so the balance
+    // matches the invoice it was billed on. VAT stays 7% of the printed
+    // pre-VAT below either way.
+    const remainingTotal = round2(totalAfterVat - depositGross + roundingAmount);
     const plainPreVat = round2(afterDiscount - depositPreVat);
     let preVat = plainPreVat;
     let bestGap = Infinity;
@@ -166,8 +171,8 @@ export function computeBillingDocumentSummary(
     if (depositWhtAmount === 0 && afterDiscount > 0) {
       whtAmountThisRound = round2((whtAmount * installmentPreVat) / afterDiscount);
     }
-    // A round-by-round document ignores any stored satang rounding (written
-    // by the earlier whole-job rounding) — its own rounding is the line above.
+    // A round-by-round document has no separate ปัดเศษ line: any satang
+    // adjustment is already inside installmentTotal (see remainingTotal).
     netPayable = round2(installmentTotal - whtAmountThisRound - retention);
   }
   return {
