@@ -5,6 +5,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { getQuotationById } from "@/lib/data/quotations";
 import { getNextJobNo } from "@/lib/data/reference";
 import { logActivity } from "@/lib/activity-log";
+import { moveJobDocumentsToCustomer } from "@/lib/move-job-documents-customer";
 import { paymentTermAmount } from "@/lib/payment-term-amount";
 import type { QuotationNoteTone, QuotationPaymentTerm, QuotationPrintNote, QuotationType } from "@/lib/types";
 
@@ -232,8 +233,8 @@ async function checkNewDocNo(
 async function syncCustomerContactInfo(
   supabase: Awaited<ReturnType<typeof createClient>>,
   header: ReturnType<typeof parseHeader>,
-) {
-  if (!header.customerName) return;
+): Promise<string | null> {
+  if (!header.customerName) return null;
 
   const updates: Record<string, string> = {};
   if (header.attn) updates.contact_person = header.attn;
@@ -252,10 +253,15 @@ async function syncCustomerContactInfo(
     if (Object.keys(updates).length > 0) {
       await supabase.from("customers").update(updates).eq("id", existingCustomer.id);
     }
-    return;
+    return existingCustomer.id as string;
   }
 
-  await supabase.from("customers").insert({ name: header.customerName, customer_type: "Owner", ...updates });
+  const { data: created } = await supabase
+    .from("customers")
+    .insert({ name: header.customerName, customer_type: "Owner", ...updates })
+    .select("id")
+    .single();
+  return (created?.id as string | undefined) ?? null;
 }
 
 async function uploadItemImage(
@@ -421,7 +427,20 @@ export async function updateQuotation(id: string, formData: FormData) {
   if (updateErr) return { error: updateErr.message };
 
   if (renumbered) await logActivity("เปลี่ยนเลขที่ใบเสนอราคา", `${existing.docNo} → ${docNo}`);
-  await syncCustomerContactInfo(supabase, header);
+  const customerId = await syncCustomerContactInfo(supabase, header);
+
+  // The customer was changed on this quotation: the billing documents already
+  // issued for it (and for its JOB) follow the new customer.
+  const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (customerId && norm(existing.customerName) !== norm(header.customerName)) {
+    const { moved } = await moveJobDocumentsToCustomer(supabase, {
+      jobNo: header.jobNumber ?? existing.jobNumber ?? null,
+      quotationId: id,
+      customerId,
+    });
+    if (moved > 0) await logActivity("เปลี่ยนลูกค้าของเอกสารตามใบเสนอราคา", `${docNo} → ${header.customerName} (${moved} เอกสาร)`);
+    revalidatePath("/dashboard/billing-documents", "layout");
+  }
 
   // Best-effort: remove Storage objects for images the user explicitly
   // cleared or replaced, before the old item rows are deleted below.

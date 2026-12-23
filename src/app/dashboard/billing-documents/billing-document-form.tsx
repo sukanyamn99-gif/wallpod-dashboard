@@ -1067,6 +1067,16 @@ export function BillingDocumentForm({
           setClientError("กรุณาเลือกเลขที่ Job ก่อนบันทึก — มีรายการที่พิมพ์เองโดยไม่ได้ผูกกับเอกสารหรือ Job ใดๆ");
           return;
         }
+        // Editing an invoice's customer: the typed name must be one picked
+        // from the list, or the hidden customer_id would still be the old one.
+        if (
+          mode === "edit" &&
+          docType === "invoice" &&
+          customerName !== (customers.find((c) => c.id === customerId)?.name ?? initialData?.customerName)
+        ) {
+          setClientError("กรุณาเลือกลูกค้าจากรายการที่ค้นหา");
+          return;
+        }
         const fd = new FormData(e.currentTarget);
         // The Select's own hidden input mirrors its displayed value
         // (NONE_VALUE when unset), so new FormData(form) would submit that
@@ -1224,10 +1234,33 @@ export function BillingDocumentForm({
         <div className="space-y-2">
           <Label htmlFor="customer_id">ลูกค้า</Label>
           <input type="hidden" name="customer_id" value={customerId} />
-          {mode === "edit" ? (
+          {mode === "edit" && docType !== "invoice" ? (
             // Fixed on edit — changing the customer would invalidate the
             // whole open-invoices bundle, so this isn't an editable field.
+            // (ใบแจ้งหนี้ is the exception, below: only who it is addressed to
+            // changes, its lines stay as they are.)
             <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm">{customerName}</p>
+          ) : mode === "edit" ? (
+            <>
+              <CustomerAutocomplete
+                id="customer_id"
+                name="_customer_name_display"
+                value={customerName}
+                onChange={setCustomerName}
+                onSelect={(customer) => {
+                  setCustomerId(customer.id);
+                  setCustomerName(customer.name);
+                }}
+                customers={customers}
+                placeholder="ค้นหาลูกค้า"
+                required
+              />
+              {customerId !== initialData?.customerId && (
+                <p className="text-xs text-amber-600">
+                  เปลี่ยนลูกค้าของใบแจ้งหนี้นี้ — รายการที่เลือกไว้ในใบยังคงเดิม
+                </p>
+              )}
+            </>
           ) : (
             <CustomerAutocomplete
               id="customer_id"

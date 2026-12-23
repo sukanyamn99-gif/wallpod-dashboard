@@ -10,6 +10,7 @@ import type { ProductionStatus } from "@/lib/types";
 import { PRODUCTION_STATUSES } from "@/lib/types";
 import { getJobNoError } from "@/lib/job-no";
 import { isPaymentStatus } from "@/lib/payment-status";
+import { moveJobDocumentsToCustomer } from "@/lib/move-job-documents-customer";
 
 function friendlyProjectSaleError(message: string): string {
   if (message.includes("projects_job_no_key")) {
@@ -400,6 +401,10 @@ export async function updateProjectSale(projectId: string, formData: FormData) {
   const customerResult = await resolveCustomerId(supabase, parsed.customerName, parsed.customerType);
   if ("error" in customerResult) return { error: customerResult.error };
 
+  // The customer before this edit, to tell whether it was changed (see the
+  // billing documents move below).
+  const { data: before } = await supabase.from("projects").select("customer_id, job_no").eq("id", projectId).maybeSingle();
+
   const { error: projectErr } = await supabase
     .from("projects")
     .update({
@@ -415,6 +420,15 @@ export async function updateProjectSale(projectId: string, formData: FormData) {
     })
     .eq("id", projectId);
   if (projectErr) return { error: friendlyProjectSaleError(projectErr.message) };
+
+  // The customer of this JOB was changed: the billing documents already
+  // issued for it (ใบแจ้งหนี้ / ใบวางบิล / ใบกำกับภาษี / ใบเสร็จ) follow it.
+  if (before && before.customer_id !== customerResult.customerId) {
+    const jobNo = (before.job_no as string | null) ?? parsed.jobNo ?? null;
+    const { moved } = await moveJobDocumentsToCustomer(supabase, { jobNo, customerId: customerResult.customerId });
+    if (moved > 0) await logActivity("เปลี่ยนลูกค้าของเอกสารตาม JOB", `${jobNo ?? ""} → ${parsed.customerName} (${moved} เอกสาร)`);
+    revalidatePath("/dashboard/billing-documents", "layout");
+  }
 
   const { error: deleteItemsErr } = await supabase.from("project_items").delete().eq("project_id", projectId);
   if (deleteItemsErr) return { error: `ลบรายการสินค้าเดิมไม่สำเร็จ: ${deleteItemsErr.message}` };
