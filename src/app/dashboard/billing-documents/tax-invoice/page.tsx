@@ -1,3 +1,4 @@
+import { getWorkYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { getBillingDocuments, getReceiptsByTaxInvoiceNo } from "@/lib/data/billing-documents";
 import { getCurrentProfile } from "@/lib/data/profile";
@@ -9,7 +10,7 @@ export default async function TaxInvoiceListPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/billing-documents/tax-invoice")) redirect("/dashboard/sales");
 
-  const documents = await getBillingDocuments("tax_invoice");
+  const documents = await getBillingDocuments("tax_invoice", await getWorkYear());
   const receiptsByTaxInvoiceNo = await getReceiptsByTaxInvoiceNo();
 
   return (

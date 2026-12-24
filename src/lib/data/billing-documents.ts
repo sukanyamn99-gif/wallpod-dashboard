@@ -1,4 +1,5 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { yearRange } from "@/lib/work-year";
 import { getQuotationItemsByIds, getQuotationItemsByJobNumbers } from "@/lib/data/quotations";
 import {
   allocateBillingDocumentSummaryByLine,
@@ -747,19 +748,22 @@ function mapHeader(row: HeaderRow): Omit<BillingDocument, "amount" | "jobNos"> {
   };
 }
 
-export async function getBillingDocuments(docType: BillingDocumentType): Promise<BillingDocument[]> {
+export async function getBillingDocuments(docType: BillingDocumentType, year: number | null = null): Promise<BillingDocument[]> {
   if (!isSupabaseConfigured()) return [];
   const supabase = await createClient();
+  // Only the chosen year's documents (by document date); null = every year.
+  const range = yearRange(year);
   // Items pulled alongside the header — just enough to compute each row's
   // net payable total and, for the documents created before job_no was
   // stored on the header itself (see getBillingDocumentById's identical
   // fallback), to resolve a JOB number for the list's JOB column.
-  const { data, error } = await supabase
+  const listQuery = supabase
     .from("billing_notes")
     .select(
       `${HEADER_COLUMNS}, billing_note_items(amount, apply_wht, source_item_id, invoice_no_snapshot, manual_description, payments(projects(job_no)), quotations(job_number))`,
     )
-    .eq("doc_type", docType)
+    .eq("doc_type", docType);
+  const { data, error } = await (range ? listQuery.gte("doc_date", range.from).lt("doc_date", range.to) : listQuery)
     .order("doc_date", { ascending: false })
     .order("doc_no", { ascending: false })
     .order("created_at", { ascending: false });

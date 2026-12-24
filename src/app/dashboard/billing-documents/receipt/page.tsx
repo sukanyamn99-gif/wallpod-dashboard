@@ -1,3 +1,4 @@
+import { getWorkYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { getBillingDocuments } from "@/lib/data/billing-documents";
 import { getCurrentProfile } from "@/lib/data/profile";
@@ -10,7 +11,7 @@ export default async function ReceiptListPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/billing-documents/receipt")) redirect("/dashboard/sales");
 
-  const documents = await getBillingDocuments("receipt");
+  const documents = await getBillingDocuments("receipt", await getWorkYear());
   const vouchersByReceipt = await getVouchersByReceipt(documents);
 
   return (

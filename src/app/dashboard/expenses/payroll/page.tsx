@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getEmployees, getPayrollEntries } from "@/lib/data/payroll";
@@ -11,7 +12,9 @@ export default async function PayrollPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/expenses/payroll")) redirect("/dashboard/sales");
 
-  const [employees, entries] = await Promise.all([getEmployees(), getPayrollEntries()]);
+  const workYear = await getWorkYear();
+  const [employees, allEntries] = await Promise.all([getEmployees(), getPayrollEntries()]);
+  const entries = allEntries.filter((e) => inYear(e.payPeriod, workYear));
 
   return (
     <div className="space-y-6">

@@ -166,16 +166,18 @@ export async function getNextJobNo(): Promise<string> {
   if (pErr) throw pErr;
   if (qErr) throw qErr;
 
-  // Every sequence number in use, and the ones handed out this calendar month.
-  // A cancelled job keeps its number (it is still in these lists, so it still
-  // counts); a DELETED job's number is gone from them, which leaves a gap.
+  // Every sequence number in use THIS YEAR, and the ones handed out this
+  // calendar month. The sequence starts again at 001 each new year (the year is
+  // part of the number, so JB2701001 never clashes with JB2601001). A cancelled
+  // job keeps its number (it is still in these lists, so it still counts); a
+  // DELETED job's number is gone from them, which leaves a gap.
   const used = new Set<number>();
   const thisMonth: number[] = [];
   let max = 0;
   const values = [...(projects ?? []).map((r) => r.job_no), ...(quotes ?? []).map((r) => r.job_number)];
   for (const value of values) {
     const match = /^JB(\d{2})(\d{2})(\d{3})$/.exec(value ?? "");
-    if (!match) continue;
+    if (!match || match[1] !== yy) continue;
     const seqNo = parseInt(match[3], 10);
     used.add(seqNo);
     max = Math.max(max, seqNo);

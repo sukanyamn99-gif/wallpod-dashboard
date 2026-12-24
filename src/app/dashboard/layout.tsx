@@ -4,6 +4,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ChartGradientDefs } from "@/components/dashboard/chart-gradient-defs";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { createClient } from "@/lib/supabase/server";
+import { WorkYearSelect } from "@/components/work-year-select";
+import { getAvailableWorkYears, getWorkYear } from "@/lib/work-year";
 
 export default async function DashboardLayout({
   children,
@@ -29,6 +31,9 @@ export default async function DashboardLayout({
     redirect(`/login?error=${encodeURIComponent("บัญชีนี้ถูกระงับการใช้งาน")}`);
   }
 
+  const workYear = await getWorkYear();
+  const workYears = await getAvailableWorkYears(workYear);
+
   return (
     <SidebarProvider>
       <ChartGradientDefs />
@@ -41,6 +46,9 @@ export default async function DashboardLayout({
               โหมดอ่านอย่างเดียว — ดูข้อมูลได้ แต่เพิ่ม แก้ไข หรือลบไม่ได้
             </span>
           )}
+          <div className="ml-auto">
+            <WorkYearSelect years={workYears} value={workYear} />
+          </div>
         </div>
         {profile.readOnly && (
           // The database refuses every write for this account; this only tidies

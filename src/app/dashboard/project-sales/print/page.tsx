@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getFullProjectReport } from "@/lib/data/project-sales";
+import { getWorkYear } from "@/lib/work-year";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage, canSeeProjectCosts } from "@/lib/permissions";
 import { PrintProjectSalesView } from "./print-project-sales-view";
@@ -33,7 +34,7 @@ export default async function PrintProjectSalesPage({
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/project-sales")) redirect("/dashboard/sales");
 
-  const { rows: projects } = await getFullProjectReport();
+  const { rows: projects } = await getFullProjectReport(await getWorkYear());
 
   const query = (q ?? "").trim().toLowerCase();
   const customerQuery = (customer ?? "").trim().toLowerCase();

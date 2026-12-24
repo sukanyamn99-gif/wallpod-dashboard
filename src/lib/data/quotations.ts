@@ -1,4 +1,5 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { yearRange } from "@/lib/work-year";
 import { withTermAmounts } from "@/lib/payment-term-amount";
 import type {
   BillableQuotation,
@@ -84,14 +85,17 @@ function mapHeader(row: HeaderRow): Quotation {
   };
 }
 
-export async function getQuotations(): Promise<Quotation[]> {
+export async function getQuotations(year: number | null = null): Promise<Quotation[]> {
   if (!isSupabaseConfigured()) return [];
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("quotations")
-    .select(HEADER_COLUMNS)
-    .order("created_at", { ascending: false });
+  const query = supabase.from("quotations").select(HEADER_COLUMNS);
+  // Only the chosen year's quotations (by quotation date); null = every year.
+  const range = yearRange(year);
+  const { data, error } = await (range ? query.gte("quote_date", range.from).lt("quote_date", range.to) : query).order(
+    "created_at",
+    { ascending: false },
+  );
   if (error) throw error;
 
   // @ts-expect-error -- Supabase types the joined relation loosely here

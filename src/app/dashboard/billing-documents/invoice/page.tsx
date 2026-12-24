@@ -1,3 +1,4 @@
+import { getWorkYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { getBillingChainLinks, getBillingDocuments } from "@/lib/data/billing-documents";
 import { getCurrentProfile } from "@/lib/data/profile";
@@ -9,7 +10,7 @@ export default async function InvoiceListPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/billing-documents/invoice")) redirect("/dashboard/sales");
 
-  const documents = await getBillingDocuments("invoice");
+  const documents = await getBillingDocuments("invoice", await getWorkYear());
   const { invoiceToBillingNote } = await getBillingChainLinks();
 
   return (

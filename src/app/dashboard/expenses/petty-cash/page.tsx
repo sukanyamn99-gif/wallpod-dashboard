@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Wallet } from "lucide-react";
@@ -14,8 +15,11 @@ export default async function PettyCashPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/expenses/petty-cash")) redirect("/dashboard/sales");
 
-  const transactions = await getPettyCashTransactions({ includeCancelled: true });
-  const currentBalance = transactions[0]?.balanceAfter ?? 0;
+  const workYear = await getWorkYear();
+  const allTransactions = await getPettyCashTransactions({ includeCancelled: true });
+  // The balance on hand is as of the latest entry overall, whichever year is shown.
+  const currentBalance = allTransactions[0]?.balanceAfter ?? 0;
+  const transactions = allTransactions.filter((t) => inYear(t.transactionDate, workYear));
   const canCreate = profile.role === "owner" || profile.role === "manager" || profile.role === "account" || profile.role === "support_sale";
 
   return (

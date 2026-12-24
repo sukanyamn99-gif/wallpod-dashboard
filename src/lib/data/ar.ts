@@ -1,6 +1,7 @@
 import { differenceInDays } from "date-fns";
 import { getFullProjectReport } from "@/lib/data/project-sales";
 import type { FullProjectRow } from "@/lib/data/project-sales";
+import { yearOf } from "@/lib/work-year";
 
 const AGING_BUCKETS = [
   { label: "0-30 วัน", min: 0, max: 30 },
@@ -24,6 +25,10 @@ export interface ArDashboardData {
   byStatus: { status: string; amount: number; count: number }[];
   byCustomer: { customerName: string; amount: number; count: number }[];
   list: ReceivableRow[];
+  // What jobs from EARLIER years still owe, set aside from everything above when
+  // a single year is chosen so the figures for that year stay its own. null when
+  // every year is shown (nothing is set aside) or nothing is left from before.
+  carryOver: { count: number; amount: number } | null;
 }
 
 // Aging counts from when the ใบวางบิล was actually issued (per the user's
@@ -42,9 +47,19 @@ function billingStartDate(r: FullProjectRow): string {
   return billingDates.reduce((earliest, d) => (d < earliest ? d : earliest));
 }
 
-export async function getArDashboardData(): Promise<ArDashboardData> {
-  const { rows } = await getFullProjectReport();
+export async function getArDashboardData(year: number | null = null): Promise<ArDashboardData> {
+  const { rows: allRows } = await getFullProjectReport();
   const now = new Date();
+
+  // A chosen year shows that year's jobs only; whatever earlier years' jobs
+  // still owe is reported separately (carryOver) rather than disappearing.
+  const isOwing = (r: FullProjectRow) => !r.isCancelled && (r.outstanding ?? 0) >= 1;
+  const rows = year === null ? allRows : allRows.filter((r) => yearOf(r.projectDate) === year);
+  const earlierOwing = year === null ? [] : allRows.filter((r) => (yearOf(r.projectDate) ?? year) < year && isOwing(r));
+  const carryOver =
+    earlierOwing.length > 0
+      ? { count: earlierOwing.length, amount: earlierOwing.reduce((sum, r) => sum + (r.outstanding ?? 0), 0) }
+      : null;
 
   // Threshold at ฿1 rather than 0: some imported jobs have a few satang of
   // "outstanding_amount" left over from splitting an odd total across two
@@ -99,5 +114,6 @@ export async function getArDashboardData(): Promise<ArDashboardData> {
     byStatus,
     byCustomer,
     list: receivables,
+    carryOver,
   };
 }

@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { getBankAccounts, getBankTransactions } from "@/lib/data/bank-accounts";
 import { getCurrentProfile } from "@/lib/data/profile";
@@ -11,7 +12,8 @@ export default async function BankAccountsPage() {
   if (!canAccessPage(profile.role, "/dashboard/bank-accounts")) redirect("/dashboard/sales");
 
   const accounts = await getBankAccounts();
-  const transactions = await getBankTransactions(accounts);
+  const workYear = await getWorkYear();
+  const transactions = (await getBankTransactions(accounts)).filter((t) => inYear(t.date, workYear));
   const canManage = profile.role === "owner" || profile.role === "manager" || profile.role === "account" || profile.role === "support_sale";
 
   return (

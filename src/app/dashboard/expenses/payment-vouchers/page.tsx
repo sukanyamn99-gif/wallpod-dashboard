@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,8 @@ export default async function PaymentVouchersPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/expenses/payment-vouchers")) redirect("/dashboard/sales");
 
-  const vouchers = await getPaymentVouchers();
+  const workYear = await getWorkYear();
+  const vouchers = (await getPaymentVouchers()).filter((v) => inYear(v.voucherDate, workYear));
   const canCreate = profile.role === "owner" || profile.role === "manager" || profile.role === "account" || profile.role === "support_sale";
 
   return (

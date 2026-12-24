@@ -1,18 +1,21 @@
 import { isSupabaseConfigured, createClient } from "@/lib/supabase/server";
+import { yearRange } from "@/lib/work-year";
 import { mockProjects } from "@/lib/mock-data";
 import { getAllSaleReports } from "@/lib/data/sale-reports";
 import { getQuotations } from "@/lib/data/quotations";
 import type { CustomerType, Project, Quotation, SaleReport, StagePercent } from "@/lib/types";
 import { computeSalesAggregates, computePipelineByStage, type FilteredSalesData } from "@/lib/dashboard/sales-aggregate";
 
-async function fetchLiveProjects(): Promise<Project[]> {
+async function fetchLiveProjects(year: number | null): Promise<Project[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("projects")
     .select(
       "id, job_no, project_date, customer_id, project_name, sales_rep_id, customer_type, stage_percent, production_status, pre_vat, vat, total, customers(name), sales_reps(name), project_items(product_category, amount), payments(installment_no, outstanding_amount)",
     )
     .eq("is_cancelled", false);
+  const range = yearRange(year);
+  const { data, error } = await (range ? query.gte("project_date", range.from).lt("project_date", range.to) : query);
 
   if (error) throw error;
 
@@ -48,9 +51,9 @@ async function fetchLiveProjects(): Promise<Project[]> {
   }));
 }
 
-async function getProjects(): Promise<Project[]> {
+async function getProjects(year: number | null = null): Promise<Project[]> {
   if (!isSupabaseConfigured()) return mockProjects;
-  return fetchLiveProjects();
+  return fetchLiveProjects(year);
 }
 
 export interface CancelledProjectSummary {
@@ -64,13 +67,12 @@ export interface CancelledProjectSummary {
 // KPI still wants to show how many were cancelled — so this is a minimal,
 // separate fetch just for that count, carrying only enough fields to apply
 // the same month/sales-rep filter the dashboard already uses.
-async function fetchCancelledProjects(): Promise<CancelledProjectSummary[]> {
+async function fetchCancelledProjects(year: number | null): Promise<CancelledProjectSummary[]> {
   if (!isSupabaseConfigured()) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("projects")
-    .select("id, project_date, sales_reps(name)")
-    .eq("is_cancelled", true);
+  const query = supabase.from("projects").select("id, project_date, sales_reps(name)").eq("is_cancelled", true);
+  const range = yearRange(year);
+  const { data, error } = await (range ? query.gte("project_date", range.from).lt("project_date", range.to) : query);
   if (error) throw error;
   return (data ?? []).map((row) => ({
     id: row.id,
@@ -91,12 +93,12 @@ export interface SalesDashboardRawData {
 // and handed to the client component, which recomputes the aggregates (via
 // computeSalesAggregates/computePipelineByStage) whenever the month/sales-rep
 // filter changes, instead of round-tripping to the server per filter click.
-export async function getSalesDashboardRawData(): Promise<SalesDashboardRawData> {
+export async function getSalesDashboardRawData(year: number | null = null): Promise<SalesDashboardRawData> {
   const [projects, saleReports, cancelledProjects, quotations] = await Promise.all([
-    getProjects(),
-    getAllSaleReports(),
-    fetchCancelledProjects(),
-    getQuotations(),
+    getProjects(year),
+    getAllSaleReports(year),
+    fetchCancelledProjects(year),
+    getQuotations(year),
   ]);
   return { projects, saleReports, cancelledProjects, quotations };
 }

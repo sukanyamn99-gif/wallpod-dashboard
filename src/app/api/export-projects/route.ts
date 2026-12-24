@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 import { getFullProjectReport } from "@/lib/data/project-sales";
+import { getWorkYear } from "@/lib/work-year";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage } from "@/lib/permissions";
 
@@ -20,7 +21,7 @@ export async function GET() {
     return new Response("ไม่มีสิทธิ์เข้าถึงข้อมูลนี้", { status: 403 });
   }
 
-  const { categories, rows: allRows } = await getFullProjectReport();
+  const { categories, rows: allRows } = await getFullProjectReport(await getWorkYear());
   const rows = allRows
     .filter((p) => !p.isCancelled)
     .map((p) => {

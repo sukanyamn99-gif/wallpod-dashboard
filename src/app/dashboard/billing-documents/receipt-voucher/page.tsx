@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,8 @@ export default async function ReceiptVouchersPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/billing-documents/receipt-voucher")) redirect("/dashboard/sales");
 
-  const vouchers = await getReceiptVouchers();
+  const workYear = await getWorkYear();
+  const vouchers = (await getReceiptVouchers()).filter((v) => inYear(v.docDate, workYear));
 
   return (
     <div className="space-y-6">

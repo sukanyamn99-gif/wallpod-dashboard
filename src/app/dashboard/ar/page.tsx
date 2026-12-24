@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getArDashboardData } from "@/lib/data/ar";
+import { getWorkYear } from "@/lib/work-year";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage } from "@/lib/permissions";
 import { formatTHB } from "@/lib/format";
@@ -22,7 +23,7 @@ export default async function ArDashboardPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/ar")) redirect("/dashboard/sales");
 
-  const data = await getArDashboardData();
+  const data = await getArDashboardData(await getWorkYear());
 
   return (
     <div className="space-y-6">
@@ -32,6 +33,13 @@ export default async function ArDashboardPage() {
           ลูกหนี้ค้างชำระ แยกตามอายุหนี้และสถานะการชำระ — นับอายุหนี้จากวันที่ของงาน (ไม่มีวันครบกำหนดชำระในระบบ)
         </p>
       </div>
+
+      {data.carryOver && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
+          ยอดค้างชำระจากปีก่อน {data.carryOver.count} งาน รวม {formatTHB(data.carryOver.amount)} — ไม่รวมอยู่ในตัวเลขด้านล่าง
+          (เลือก &quot;ทุกปี&quot; ที่แถบด้านบนเพื่อดูรวมกัน)
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="ลูกหนี้คงค้างรวม" value={formatTHB(data.kpis.totalOutstanding)} icon={CircleDollarSign} tone="blue" />

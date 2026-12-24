@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { getOwnerDashboardData } from "@/lib/data/owner-dashboard";
+import { getWorkYear } from "@/lib/work-year";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage } from "@/lib/permissions";
 import { formatTHB } from "@/lib/format";
@@ -20,7 +21,7 @@ export default async function OwnerDashboardPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/owner")) redirect("/dashboard/sales");
 
-  const data = await getOwnerDashboardData();
+  const data = await getOwnerDashboardData(await getWorkYear());
 
   return (
     <div className="space-y-6">

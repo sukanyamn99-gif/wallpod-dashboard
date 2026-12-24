@@ -40,7 +40,9 @@ export async function signIn(formData: FormData) {
     }
   }
 
-  redirect(safeNext ?? "/dashboard/sales");
+  // Every login starts by choosing which year to work in (the OAuth consent
+  // page is the one exception — it has to come straight back).
+  redirect(safeNext ?? "/select-year");
 }
 
 export async function signOut() {

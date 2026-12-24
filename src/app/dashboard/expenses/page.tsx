@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { getPaymentVouchers } from "@/lib/data/payment-vouchers";
 import { getPettyCashTransactions } from "@/lib/data/petty-cash";
@@ -10,7 +11,10 @@ export default async function ExpensesDashboardPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/expenses")) redirect("/dashboard/sales");
 
-  const [vouchers, pettyCashTransactions] = await Promise.all([getPaymentVouchers(), getPettyCashTransactions()]);
+  const workYear = await getWorkYear();
+  const [allVouchers, allPettyCash] = await Promise.all([getPaymentVouchers(), getPettyCashTransactions()]);
+  const vouchers = allVouchers.filter((v) => inYear(v.voucherDate, workYear));
+  const pettyCashTransactions = allPettyCash.filter((t) => inYear(t.transactionDate, workYear));
 
   return <ExpensesDashboardView vouchers={vouchers} pettyCashTransactions={pettyCashTransactions} />;
 }

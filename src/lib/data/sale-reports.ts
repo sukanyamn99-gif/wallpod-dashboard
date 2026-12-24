@@ -1,4 +1,5 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { yearRange } from "@/lib/work-year";
 import { mockSaleReports } from "@/lib/mock-data";
 import type { SaleReport, SaleReportChangeLog } from "@/lib/types";
 
@@ -89,14 +90,17 @@ export async function getTodaySaleReports(): Promise<SaleReport[]> {
   return (data ?? []).map(mapRow);
 }
 
-export async function getAllSaleReports(): Promise<SaleReport[]> {
+export async function getAllSaleReports(year: number | null = null): Promise<SaleReport[]> {
   if (!isSupabaseConfigured()) return mockSaleReports;
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("sales_leads")
-    .select(SALE_REPORT_COLUMNS)
-    .order("created_at", { ascending: false });
+  const query = supabase.from("sales_leads").select(SALE_REPORT_COLUMNS);
+  // Only the chosen year's visits (by visit date); null = every year.
+  const range = yearRange(year);
+  const { data, error } = await (range ? query.gte("visit_date", range.from).lt("visit_date", range.to) : query).order(
+    "created_at",
+    { ascending: false },
+  );
 
   if (error) throw error;
   return (data ?? []).map(mapRow);

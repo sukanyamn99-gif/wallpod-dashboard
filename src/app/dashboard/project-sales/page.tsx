@@ -3,6 +3,7 @@ import { Download, Plus, Upload } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { getFullProjectReport } from "@/lib/data/project-sales";
+import { getWorkYear } from "@/lib/work-year";
 import { getCurrentProfile } from "@/lib/data/profile";
 import { canAccessPage, canSeeProjectCosts } from "@/lib/permissions";
 import { ProjectsTable } from "./projects-table";
@@ -12,7 +13,7 @@ export default async function ProjectSalesPage() {
   if (!profile) redirect("/login");
   if (!canAccessPage(profile.role, "/dashboard/project-sales")) redirect("/dashboard/sales");
 
-  const { categories, rows: projects } = await getFullProjectReport();
+  const { categories, rows: projects } = await getFullProjectReport(await getWorkYear());
 
   return (
     <div className="space-y-6">

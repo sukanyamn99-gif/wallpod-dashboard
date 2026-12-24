@@ -1,3 +1,4 @@
+import { getWorkYear, inYear } from "@/lib/work-year";
 import { redirect } from "next/navigation";
 import { getWhtCertificates } from "@/lib/data/wht-certificates";
 import { getCurrentProfile } from "@/lib/data/profile";
@@ -13,7 +14,8 @@ export default async function WhtCertificatesPage() {
   // — this menu is a filtered, merged view over Payment Voucher and Petty
   // Cash, not a separate record; edit the underlying transaction to fix
   // any field shown here.
-  const rows = await getWhtCertificates();
+  const workYear = await getWorkYear();
+  const rows = (await getWhtCertificates()).filter((r) => inYear(r.date, workYear));
 
   return (
     <div className="space-y-6">

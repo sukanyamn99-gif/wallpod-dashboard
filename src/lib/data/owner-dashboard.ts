@@ -33,8 +33,11 @@ export interface OwnerDashboardData {
 // year's flow, AR/Payables/Stock for today's balances) rather than
 // re-deriving anything new — this page is a summary, not a new source of
 // truth.
-export async function getOwnerDashboardData(): Promise<OwnerDashboardData> {
-  const year = new Date().getFullYear();
+// `workYear` is the year chosen in the top bar; the balances (receivables,
+// payables, stock, bank) are always as of today, only the flow figures follow it.
+export async function getOwnerDashboardData(workYear: number | null = null): Promise<OwnerDashboardData> {
+  const thisYear = new Date().getFullYear();
+  const year = workYear ?? thisYear;
 
   const [{ rows }, ar, payables, stock, bankAccounts] = await Promise.all([
     getFullProjectReport(),
@@ -63,7 +66,7 @@ export async function getOwnerDashboardData(): Promise<OwnerDashboardData> {
 
   // Month-by-month series for the year so far.
   const now = new Date();
-  const monthKeys = Array.from({ length: now.getMonth() + 1 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  const monthKeys = Array.from({ length: year === thisYear ? now.getMonth() + 1 : 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
   const monthOf = (date: string) => date.slice(0, 7);
   const bySum = (list: typeof yearRows, key: string, pick: (r: (typeof yearRows)[number]) => number) =>
     list.filter((r) => monthOf(r.projectDate) === key).reduce((sum, r) => sum + pick(r), 0);
@@ -80,7 +83,7 @@ export async function getOwnerDashboardData(): Promise<OwnerDashboardData> {
   const bankBalanceTotal = bankAccounts.reduce((sum, a) => sum + a.systemBalance, 0);
   const bankTransactions = await getBankTransactions(bankAccounts);
   const bankSeries = monthKeys.map((key, i) => {
-    if (i === monthKeys.length - 1) return bankBalanceTotal;
+    if (year === thisYear && i === monthKeys.length - 1) return bankBalanceTotal;
     const [y, m] = key.split("-").map(Number);
     const monthEnd = `${key}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
     const later = bankTransactions.filter((t) => t.date > monthEnd);

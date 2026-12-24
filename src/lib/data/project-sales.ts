@@ -1,5 +1,6 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { getProductCategories } from "@/lib/data/reference";
+import { yearRange } from "@/lib/work-year";
 import { jobCostAmount } from "@/lib/payment-voucher-jobs";
 import { bucketForCategory, COST_BUCKET_ORDER, isCostBucket, type CostBucket, type CostEntry } from "@/lib/job-cost-buckets";
 import type { ProjectSaleInitialData } from "@/app/dashboard/project-sales/project-sale-form";
@@ -217,7 +218,7 @@ async function getJobLinkedCosts(
  * or deleted category never makes its historical items silently drop off
  * the report/export; it just keeps its own column under its old name.
  */
-export async function getFullProjectReport(): Promise<FullProjectReport> {
+export async function getFullProjectReport(year: number | null = null): Promise<FullProjectReport> {
   if (!isSupabaseConfigured()) return { categories: [], rows: [] };
 
   const supabase = await createClient();
@@ -229,13 +230,18 @@ export async function getFullProjectReport(): Promise<FullProjectReport> {
   // mattered a lot more before the Vercel function was colocated with
   // Supabase, but still adds up since this function backs 4 different pages.
   const [{ data: projects, error: projectsErr }, liveCategories, jobLinkedCosts] = await Promise.all([
-    supabase
-      .from("projects")
-      .select(
-        "id, job_no, project_date, project_name, customer_type, pre_vat, vat, total, is_cancelled, production_status, payment_status, customers(name), sales_reps(name), project_items(product_category, amount), project_costs(material_cost, glue_cost, cutting_cost, install_cost, parking_cost, shipping_cost, total_cost), payments(invoice_no, tax_invoice_no, installment_no, amount, paid_date, status, outstanding_amount, receipt_no, received_date, billing_note_no, billing_note_date)",
-      )
-      .order("project_date", { ascending: false })
-      .order("installment_no", { foreignTable: "payments", ascending: true }),
+    (() => {
+      const query = supabase
+        .from("projects")
+        .select(
+          "id, job_no, project_date, project_name, customer_type, pre_vat, vat, total, is_cancelled, production_status, payment_status, customers(name), sales_reps(name), project_items(product_category, amount), project_costs(material_cost, glue_cost, cutting_cost, install_cost, parking_cost, shipping_cost, total_cost), payments(invoice_no, tax_invoice_no, installment_no, amount, paid_date, status, outstanding_amount, receipt_no, received_date, billing_note_no, billing_note_date)",
+        );
+      // Only the chosen year's jobs (by project date); null = every year.
+      const range = yearRange(year);
+      return (range ? query.gte("project_date", range.from).lt("project_date", range.to) : query)
+        .order("project_date", { ascending: false })
+        .order("installment_no", { foreignTable: "payments", ascending: true });
+    })(),
     getProductCategories(),
     getJobLinkedCosts(supabase),
   ]);

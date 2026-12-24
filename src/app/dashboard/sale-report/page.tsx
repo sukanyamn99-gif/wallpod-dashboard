@@ -10,6 +10,7 @@ import {
   getSignedImageUrls,
 } from "@/lib/data/sale-reports";
 import { SaleReportTable } from "./sale-report-table";
+import { getWorkYear } from "@/lib/work-year";
 
 export default async function SaleReportPage() {
   const profile = await getCurrentProfile();
@@ -17,7 +18,7 @@ export default async function SaleReportPage() {
   if (!canAccessPage(profile.role, "/dashboard/sale-report")) redirect("/dashboard/sales");
 
   const [reports, salesReps, changeLog] = await Promise.all([
-    getAllSaleReports(),
+    getAllSaleReports(await getWorkYear()),
     getSalesReps({ requireLogin: true }),
     getSaleReportChangeLog(),
   ]);
