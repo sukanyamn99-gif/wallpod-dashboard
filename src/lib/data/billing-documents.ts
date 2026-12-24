@@ -1094,14 +1094,31 @@ export async function getReceiptsByTaxInvoiceNo(): Promise<Record<string, { id: 
   if (receiptNos.length > 0) {
     const { data: receipts, error: receiptErr } = await supabase
       .from("billing_notes")
-      .select("id, doc_no")
+      .select("id, doc_no, customer_id")
       .eq("doc_type", "receipt")
       .in("doc_no", receiptNos);
     if (receiptErr) throw receiptErr;
-    const receiptByNo = new Map((receipts ?? []).map((r) => [r.doc_no as string, { id: r.id as string, docNo: r.doc_no as string }]));
+    const receiptByNo = new Map(
+      (receipts ?? []).map((r) => [r.doc_no as string, { id: r.id as string, docNo: r.doc_no as string, customerId: r.customer_id as string }]),
+    );
+    // An installment's tax invoice number can be typed by hand in Project Sales
+    // for another customer's job and happen to equal a number issued here — the
+    // receipt it points at then belongs to someone else, so only trust it when
+    // it is for the same customer as the tax invoice.
+    const { data: taxInvoices, error: taxErr } = await supabase
+      .from("billing_notes")
+      .select("doc_no, customer_id")
+      .eq("doc_type", "tax_invoice")
+      .in("doc_no", Array.from(new Set((payments ?? []).map((p) => p.tax_invoice_no as string))));
+    if (taxErr) throw taxErr;
+    const customerByTaxInvoiceNo = new Map((taxInvoices ?? []).map((t) => [t.doc_no as string, t.customer_id as string]));
     for (const p of payments ?? []) {
       const receipt = receiptByNo.get(p.receipt_no as string);
-      if (receipt && !result[p.tax_invoice_no as string]) result[p.tax_invoice_no as string] = receipt;
+      const taxInvoiceNo = p.tax_invoice_no as string;
+      if (!receipt || result[taxInvoiceNo]) continue;
+      const taxInvoiceCustomerId = customerByTaxInvoiceNo.get(taxInvoiceNo);
+      if (taxInvoiceCustomerId && taxInvoiceCustomerId !== receipt.customerId) continue;
+      result[taxInvoiceNo] = { id: receipt.id, docNo: receipt.docNo };
     }
   }
 

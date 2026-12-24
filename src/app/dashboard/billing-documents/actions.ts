@@ -145,6 +145,21 @@ async function generateBillingDocNo(
     const n = parseInt(row.doc_no.slice(prefix.length), 10);
     if (Number.isFinite(n)) max = Math.max(max, n);
   }
+  // Numbers typed by hand into a WALLPOD Project Sales installment never become
+  // a billing_notes row, so they must count too — otherwise the next number
+  // generated here can repeat one already given to another customer.
+  const paymentNoColumn: Record<BillingDocumentType, string> = {
+    invoice: "invoice_no",
+    billing_note: "billing_note_no",
+    tax_invoice: "tax_invoice_no",
+    receipt: "receipt_no",
+  };
+  const column = paymentNoColumn[docType];
+  const { data: typedNos } = await supabase.from("payments").select(column).like(column, `${prefix}%`);
+  for (const row of (typedNos ?? []) as unknown as Record<string, string | null>[]) {
+    const n = parseInt((row[column] ?? "").slice(prefix.length), 10);
+    if (Number.isFinite(n)) max = Math.max(max, n);
+  }
   const seq = String(max + 1).padStart(4, "0");
   return `${prefix}${seq}`;
 }
